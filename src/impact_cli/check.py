@@ -1,5 +1,6 @@
 """Plan narrowly scoped verification from a report, then run only on explicit request."""
 
+import ast
 from functools import lru_cache
 import hashlib
 import hmac
@@ -88,20 +89,75 @@ def _js_command(p, read):
     return []
 
 
+def _python_runner(raw):
+    """Inspect declarations without importing the test module or its dependencies."""
+    try:
+        body = ast.parse(raw).body
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+    def has_tests(statements, prefix):
+        return any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name.startswith(prefix)
+            for node in statements
+        )
+
+    if has_tests(body, "test_"):
+        return "pytest"
+    classes = [
+        node
+        for node in body
+        if isinstance(node, ast.ClassDef) and has_tests(node.body, "test")
+    ]
+    if not classes:
+        return None
+    bases = set()
+    for stmt in body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                if alias.name.split(".")[0] == "pytest":
+                    return "pytest"
+                if alias.name == "unittest":
+                    bases.add((alias.asname or alias.name) + ".TestCase")
+                    bases.add((alias.asname or alias.name) + ".IsolatedAsyncioTestCase")
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module and not stmt.level:
+            if stmt.module.split(".")[0] == "pytest":
+                return "pytest"
+            if stmt.module == "unittest":
+                for alias in stmt.names:
+                    if alias.name in ("TestCase", "IsolatedAsyncioTestCase"):
+                        bases.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.ClassDef):
+            for base in stmt.bases:
+                if isinstance(base, ast.Name):
+                    name = base.id
+                elif isinstance(base, ast.Attribute) and isinstance(
+                    base.value, ast.Name
+                ):
+                    name = base.value.id + "." + base.attr
+                else:
+                    continue
+                if name in bases:
+                    bases.add(stmt.name)
+                    break
+    if all(c.name in bases for c in classes):
+        return "unittest"
+    return (
+        "pytest" if any(c.name.startswith("Test") or c.bases for c in classes) else None
+    )
+
+
 def _test_commands(path, read):
     p = _safe(path)
     raw = read(path)
     if raw is None:
         return []
     if p.suffix == ".py":
-        if (
-            re.search(
-                rb"(?m)^\s*(?:import unittest\b|from unittest import (?:.*\bTestCase\b|\*))",
-                raw,
-            )
-            and b"pytest" not in raw
-            and not re.search(r"[*?\[]", p.name)
-        ):
+        runner = _python_runner(raw)
+        if runner is None:
+            return []
+        if runner == "unittest" and not re.search(r"[*?\[]", p.name):
             return [
                 [
                     "python",

@@ -120,6 +120,37 @@ class Verification(TestCase):
                 ("inconclusive", None),
             )
 
+    def test_python_runner_ignores_fixture_text_and_helpers(self):
+        case = b"from unittest import TestCase as Case\nclass Suite(Case):\n    def test_cost(self): pass\n"
+        inherited = case.replace(
+            b"class Suite(Case):", b"class Fixture(Case): pass\nclass Suite(Fixture):"
+        )
+        self.assertEqual(check._python_runner(inherited), "unittest")
+        for fixture in (b"# import pytest", b"example = 'python -m pytest'"):
+            self.assertEqual(check._python_runner(case + fixture), "unittest")
+        self.assertEqual(
+            check._python_runner(b"import pytest as pt\n" + case), "pytest"
+        )
+        self.assertEqual(check._python_runner(b"async def test_pay(): pass"), "pytest")
+        self.assertEqual(
+            check._python_runner(b"class TestPay:\n    def test_pay(self): pass"),
+            "pytest",
+        )
+        self.assertEqual(
+            check._python_runner(
+                b"from unittest.mock import patch\nclass TestCost:\n    def test_cost(self): pass"
+            ),
+            "pytest",
+        )
+        for helper in (
+            b"def exercise(): pass",
+            b"import pytest\n# def test_pay(): pass",
+            b"def test_pay(",
+        ):
+            self.assertEqual(
+                check._test_commands("tests/helper.py", lambda _: helper), []
+            )
+
     def test_command_plan_uses_git_blobs_and_quotes_paths(self):
         for name, text in {
             "package.json": '{"devDependencies":{"vitest":"1"}}',
