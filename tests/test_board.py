@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from impact_cli.layout import layout
 from impact_cli.patches import patches
-from impact_cli.render import report_files
+from impact_cli.render import report_files, review_ids
 from impact_cli.graph import compare
 from impact_cli.syntax import parse
 
@@ -144,6 +144,57 @@ assert.ok(path.endsWith('464 90'));
 assert.ok(wirePath(pos(1),pos(2),[],folded,320).startsWith('M346 90'));
 assert.equal(wirePath(pos(2),pos(1),null,folded,320),'M410 90 h18 V302 H318 V90 H332');
 assert.deepEqual(columnLayout(4,new Set()),normal);
+"""
+        subprocess.run(
+            ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
+
+    def test_review_ids_distinguish_paths_and_both_revisions(self):
+        data = {"changed_files": ["a.py", "b.py"]}
+        old = {"a.py": "old", "b.py": "old"}
+        new = {"a.py": "new", "b.py": "new"}
+        ids = review_ids(data, (old, new))
+        self.assertNotEqual(ids[0], ids[1])
+        old["a.py"] = "updated base"
+        current = review_ids(data, (old, new))
+        self.assertNotEqual(ids[0], current[0])
+        self.assertEqual(ids[1], current[1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_review_marks_are_local_scoped_and_resilient(self):
+        script = (Path(__file__).parents[1] / "src/impact_cli/progress.js").read_text()
+        setup = r"""
+const assert=require("node:assert/strict");
+const storage=new Map();
+const localStorage={getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)};
+const window={addEventListener(){}},document={querySelectorAll:()=>[]};
+let box;
+const put=(p,tag)=>tag==="input"?box:{};
+function openBoard(number,reviewIds){
+  const report={project:"org/demo",pr_number:number,changed_files:["a.py","b.py"]};
+"""
+        harness = r"""
+  const toggle=(path,checked)=>{
+    const parent={};
+    box={dataset:{},setAttribute(){}};
+    reviewCheckbox(parent,path);
+    box.checked=checked;box.onchange();
+  };
+  return {reviewed,toggle};
+}
+const first=openBoard(1,["a1","b1"]);
+first.toggle("a.py",true);first.toggle("b.py",true);
+assert.equal(openBoard(1,["a1","b1"]).reviewed.size,2);
+assert.equal(openBoard(2,["a1","b1"]).reviewed.size,0);
+const next=openBoard(1,["a2","b1"]);
+assert.deepEqual([...next.reviewed],["b1"]);
+next.toggle("b.py",false);
+assert.equal(openBoard(1,["a2","b1"]).reviewed.size,0);
+localStorage.getItem=()=>{throw Error("Storage disabled")};
+localStorage.setItem=localStorage.getItem;
+const offline=openBoard(1,["a1","b1"]);
+offline.toggle("a.py",true);
+assert.equal(offline.reviewed.size,1);
 """
         subprocess.run(
             ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True

@@ -127,6 +127,8 @@ function showPatch(path,key) {
   const patch = patches.get(path);
   for (const [name,button] of fileButtons) button.classList.toggle('on',name===path);
   $('filename').textContent = path;
+  $('diffReview').replaceChildren();
+  reviewCheckbox($('diffReview'),path,true);
   $('filePicker').value=path;
   const target = key && (report.after.nodes[key] || report.before.nodes[key]);
   const code = $('code');
@@ -169,7 +171,9 @@ function initDiff() {
   $('openDiff').disabled=!patches.size;
   $('openDiff').title=patches.size?'Browse local source changes':'No changed source files to preview';
   for (const [path,patch] of patches) {
-    const button=put($('fileList'),'button','','fileItem');
+    const row=put($('fileList'),'div','','reviewRow');
+    const button=put(row,'button','','fileItem');
+    reviewCheckbox(row,path);
     fileButtons.set(path,button);
     const pieces=path.split('/');
     put(button,'strong',pieces.pop());

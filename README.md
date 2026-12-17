@@ -96,6 +96,8 @@ Use `--out` to change the destination. Use `impact ui` to reopen the last board 
 
 Start in **Review**. The sidebar separates production changes from tests and files. The first method is chosen by changed call count, then reachable entry points and risk. Pick a method to see its callers, its direct calls, and which links were added or removed. A dashed red link means the direct call was removed. If the target remains reachable through one intermediate method, the review identifies that method.
 
+Check **Reviewed** beside a file or above its diff to track your progress. One mark covers the entire file across Review, Modules and Code diff. Marks stay in this browser and reset for a file when either version of its contents changes. They do not submit a GitHub review. If browser storage is unavailable, the board shows **This tab only**.
+
 Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
 
 ![The full diff highlights Python syntax and links the changed replace method in cache.py](docs/images/diff.png)

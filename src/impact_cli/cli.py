@@ -350,7 +350,7 @@ def analyze(args, repo, state, repeat=False):
             data["history"] = history.signals(repo, data, args.history_commits)
         data["test_commands"] = check.commands(repo, data)
         data["receipts"] = check.receipts(repo, state, data)
-        files = report_files(data, patches)
+        files = report_files(data, patches, trees=trees)
         cache.save(manifest, key, out, files)
     else:
         status("Cache hit · reusing unchanged report")

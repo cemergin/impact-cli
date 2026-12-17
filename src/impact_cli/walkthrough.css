@@ -223,3 +223,25 @@ button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{o
 .source .tok-str{color:#00644b}
 .source .tok-literal,.source .tok-num{color:#07599d}
 .source .tok-comment{color:#586678;font-style:italic}
+
+/* Review progress belongs to the file, even when several methods are listed. */
+.introRow,.reviewProgress,.reviewCheck,.reviewRow,.diffPath{display:flex;align-items:center}
+.introRow,.diffPath{gap:14px;justify-content:space-between}
+.diffPath>div:first-child,.reviewRow>button{min-width:0}
+.reviewRow>button{flex:1}
+.reviewProgress{flex:none;gap:9px;font-size:12px;font-weight:580;font-variant-numeric:tabular-nums;color:#596278}
+.reviewProgress progress{appearance:none;width:94px;height:6px;border:0;border-radius:6px;overflow:hidden;background:#e8eaf2;accent-color:#13845f}
+.reviewProgress progress::-webkit-progress-bar{background:#e8eaf2}
+.reviewProgress progress::-webkit-progress-value{background:#13845f;border-radius:6px}
+.reviewProgress progress::-moz-progress-bar{background:#13845f}
+.reviewProgress small{color:#8b5510}
+.reviewCheck{justify-content:center;gap:7px;flex:none;cursor:pointer;min-width:28px;min-height:28px;border-radius:7px;font-size:12px;font-weight:550;color:#536078;white-space:nowrap}
+.reviewCheck input{appearance:auto;margin:0;width:15px;height:15px;cursor:pointer;accent-color:#087c58;flex:none}
+.reviewCheck.labeled{padding:4px 9px;background:white;border:1px solid #dce1eb}
+.reviewCheck:hover{background:#edf0f7}
+.reviewCheck:has(:checked){color:#086b4a;background:#e2f6ed;border-color:#b3e6cf}
+.fileGroup summary:has(:checked)>span,.reviewRow:has(:checked) strong{color:#62746f;font-weight:500}
+.fileGroup summary{padding-block:1px;padding-right:0}
+#fileList .reviewRow{gap:3px;margin-bottom:5px}
+#fileList .fileItem{margin:0;padding:9px}
+@media(max-width:840px){.introRow{flex-wrap:wrap;gap:6px}.reviewProgress progress{width:68px}.diffPath{flex-wrap:wrap;gap:5px;padding:8px 10px}}

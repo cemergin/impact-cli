@@ -4,7 +4,9 @@ const structure=report.structure,unmappedPaths=new Set(report.unmapped);
 const closedFolders=new Set();
 let treeMode=true,moduleSide='after',moduleId=null;
 function fileButton(parent,path,flat=false){
-  const button=put(parent,'button','','fileRow');
+  const row=put(parent,'div','','reviewRow');
+  const button=put(row,'button','','fileRow');
+  reviewCheckbox(row,path);
   button.title=path;button.setAttribute('aria-current',String(focusFile===path));
   put(button,'strong',filename(path));
   const meta=put(button,'small',unmappedPaths.has(path)?'No mapped method':'');
