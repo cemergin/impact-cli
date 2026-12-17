@@ -35,6 +35,47 @@ class Prompts(unittest.TestCase):
         self.data.update(base="a" * 40, head="b" * 40)
         self.patches = patches({self.path: (before, after)})
 
+    def test_reachable_entries_and_summary_survive_caller_traversal(self):
+        path = "app.py"
+        src = b"@app.get('/price')\ndef route(): return total()\ndef total(): return cost()\ndef cost(): return 3\n"
+        data = compare({}, {path: parse(path, src)}, [path], 8)
+        data.update(base="a", head="b")
+        facts = prompt.agent_context(data, "cost")["evidence"]
+        self.assertEqual(
+            facts["entries"][0]["path"], ["app.py#route", "app.py#total", "app.py#cost"]
+        )
+        body = summary(data, {"before": "x", "after": "y"})
+        self.assertIn("**Only in the new slice**", body)
+        self.assertNotIn("**Only in the old slice**", body)
+        self.assertIn("/price", body)
+
+    def test_structured_context_for_agents(self):
+        for target, scope in [
+            (None, "overview"),
+            (self.path, "file"),
+            ("main.py#pay", "symbol"),
+            ("module:app", "module"),
+            ("edge:app->lib", "edge"),
+        ]:
+            payload = prompt.agent_context(self.data, target)
+            self.assertEqual(payload["scope"], scope)
+            self.assertEqual(payload["base"], self.data["base"])
+            self.assertNotIn("private-", json.dumps(payload))
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "impact.json"
+            target.write_text(json.dumps(self.data))
+            out = io.StringIO()
+            with (
+                contextlib.redirect_stdout(out),
+                patch("impact_cli.query._patches", side_effect=AssertionError),
+            ):
+                main(["prompt", "main.py#pay", "--json", "--report", str(target)])
+            result = json.loads(out.getvalue())
+            self.assertEqual(
+                result["evidence"]["candidate_tests"], ["tests/test_a.py#test_pay"]
+            )
+            self.assertEqual(result["evidence"]["calls"][0]["key"], "lib/util.py#price")
+
     def test_symbol_file_architecture_and_modes(self):
         def build(target, intent="explain"):
             return prompt.build(self.data, target, patches=self.patches, intent=intent)

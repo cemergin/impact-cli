@@ -44,8 +44,20 @@ class Evidence(unittest.TestCase):
         self.assertIn("1/2 killed", md)
         self.assertIn("30 lines of churn", md)
         self.assertIn("-10.00 pp", md)
-        self.assertIn("1 timeouts", md)
+        self.assertIn("Timeouts 1", md)
         self.assertIn("cost.py:1", md)
+
+    def test_only_matching_local_evidence_is_loaded(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / "quality").mkdir()
+            path = state / "quality/a-b.json"
+            path.write_text(json.dumps(sample()))
+            self.assertIsNone(quality.for_comparison(state, "a", None))
+            self.assertIsNone(quality.for_comparison(state, "a", "c"))
+            self.assertEqual(quality.for_comparison(state, "a", "b")["added"], 20)
+            with self.assertRaises(ValueError):
+                quality.for_comparison(state, "a", "c", path)
 
     def test_untrusted_fields(self):
         data = sample()

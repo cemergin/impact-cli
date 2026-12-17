@@ -299,12 +299,9 @@ def analyze(args, repo, state, repeat=False):
     manifest = cache.manifest_path(out)
     receipts = state / "receipts.json"
     scip = args.scip.read_bytes() if args.scip else None
-    evidence = getattr(args, "quality", None)
-    if not evidence and head:
-        saved = state / "quality" / f"{base}-{head}.json"
-        if saved.is_file():
-            evidence = saved
-    measurements = quality.load(evidence.read_bytes(), base, head) if evidence else None
+    measurements = quality.for_comparison(
+        state, base, head, getattr(args, "quality", None)
+    )
     scope = [
         measurements,
         scope,

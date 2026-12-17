@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from pathlib import Path
+import json
 import re
 import shlex
 import shutil
@@ -36,6 +37,11 @@ def register(commands):
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--side", choices=("before", "after"))
     parser.add_argument("--copy", action="store_true")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit scoped, source-free evidence for an agent",
+    )
 
 
 def fenced(text, language, minimum=3):
@@ -80,6 +86,9 @@ def overview(data, intent="explain"):
         f"- **Scope** {clean(scope.get('scope', 'unknown'))} · {len(data['changed_files'])} files · {len(data['changes'])} symbols"
     )
     lines.append(field("Modules", scope.get("touched_modules", [])))
+    lines.append(
+        "Use impact prompt --json in the matching local report to inspect structured evidence. Verify both revisions before relying on it."
+    )
     lines.append("## Where to start")
     files = []
     for k in (data.get("reading_order") or sorted(data["changes"]))[:5]:
@@ -189,7 +198,29 @@ def diff_block(data, path, patch, key=None):
     )
 
 
-def symbol_context(data, side, key):
+def resolve_symbol(data, target, side):
+    sides = [side] if side else ["after", "before"]
+    keys = {k for s in sides for k in data[s]["nodes"]}
+    matches = (
+        [target]
+        if target in keys
+        else sorted(
+            k
+            for k in keys
+            if k.endswith("/" + target) or k.rsplit("#", 1)[-1] == target
+        )
+    )
+    if len(matches) != 1:
+        raise ValueError(
+            ("Ambiguous" if matches else "Unknown")
+            + " target. Use the full file path or symbol key from impact query outline."
+        )
+    key = matches[0]
+    selected = next(s for s in sides if key in data[s]["nodes"])
+    return selected, key
+
+
+def symbol_facts(data, side, key):
     graph = data[side]
     node = graph["nodes"][key]
     incoming = defaultdict(list)
@@ -213,28 +244,53 @@ def symbol_context(data, side, key):
         while cursor:
             steps.append(cursor)
             cursor = following[cursor]
-        paths.append(entry["name"] + " · " + " → ".join(steps))
+        paths.append(dict(name=entry["name"], kind=entry["kind"], path=steps))
     calls = graph.get("direct_calls", {}).get(key)
     if calls is None:
         calls = [(b, line, kind) for a, b, line, kind in graph["edges"] if a == key]
     delta = data.get("call_deltas", {}).get(key, {})
     indirect = data.get("indirect_calls", {}).get(key, {})
+    return dict(
+        key=key,
+        location={
+            k: node[k]
+            for k in ("path", "line", "last", "structure_module", "change", "risk")
+            if k in node
+        },
+        callers=[dict(key=a, line=line) for a, line in incoming[key]],
+        calls=[dict(key=b, line=line, kind=kind) for b, line, kind in calls],
+        added=delta.get("added", []),
+        removed=delta.get("removed", []),
+        rerouted=indirect,
+        entries=paths,
+        candidate_tests=sorted(tests),
+        unresolved=node.get("gaps", []),
+    )
+
+
+def symbol_context(data, side, key):
+    node = data[side]["nodes"][key]
+    facts = symbol_facts(data, side, key)
+    indirect = facts["rerouted"]
     return [
         f"- **Symbol** {clean(key)} · {node.get('change_kind', node.get('change', 'context'))} · Risk {node.get('risk', 0)}/100",
         f"- **Location** {clean(node['path'])}:{node['line']}-{node['last']} · {clean(node.get('structure_module', node.get('module', '')))} · {side}",
         "## Call graph context",
-        field("Called by", (f"{a} (L{line})" for a, line in incoming[key])),
-        field("Calls", (f"{b} (L{line})" for b, line, _ in calls)),
-        field("Added calls", (b for b, _ in delta.get("added", []))),
+        field("Called by", (f"{c['key']} (L{c['line']})" for c in facts["callers"])),
+        field("Calls", (f"{c['key']} (L{c['line']})" for c in facts["calls"])),
+        field("Added calls", (b for b, _ in facts["added"])),
         field(
             "Removed calls",
             (
                 b + (f" (still reachable via {indirect[b]})" if b in indirect else "")
-                for b, _ in delta.get("removed", [])
+                for b, _ in facts["removed"]
             ),
         ),
-        field("Reachable entry points", paths),
-        field("Candidate tests", sorted(tests)),
+        field(
+            "Reachable entry points",
+            (e["name"] + " · " + " → ".join(e["path"]) for e in facts["entries"]),
+        ),
+        field("Candidate tests", facts["candidate_tests"]),
         field(
             "Unresolved calls",
             (f"L{line} · {kind} · {name}" for kind, line, name in node.get("gaps", [])),
@@ -242,7 +298,7 @@ def symbol_context(data, side, key):
     ]
 
 
-def architecture(data, side, target):
+def architecture_target(data, side, target):
     g = data["structure"]["module_graph"][side]
     kind, _, name = target.partition(":")
     if kind == "edge":
@@ -251,6 +307,19 @@ def architecture(data, side, target):
         )
         if not edge:
             raise ValueError("Unknown boundary in " + side + ": " + name)
+        return edge
+    n = next((n for n in g["nodes"] if n["id"] == name), None)
+    if not n:
+        raise ValueError("Unknown module in " + side + ": " + name)
+    return n
+
+
+def architecture(data, side, target):
+    g = data["structure"]["module_graph"][side]
+    kind, _, name = target.partition(":")
+    n = architecture_target(data, side, target)
+    if kind == "edge":
+        edge = n
         return [
             f"- **Boundary** {clean(name)} · {side} · {edge['calls']} calls",
             f"- New link {edge['is_new']} · Rule violation {edge['is_violation']} · Removed {edge['is_removed']}",
@@ -260,9 +329,6 @@ def architecture(data, side, target):
             ],
             "Explain this coupling. Does it belong here? Suggest how to decouple it if needed.",
         ]
-    n = next((n for n in g["nodes"] if n["id"] == name), None)
-    if not n:
-        raise ValueError("Unknown module in " + side + ": " + name)
     return [
         f"- **Module** {clean(name)} · {side} · {n['status']} · {n['files_changed']}/{n['files_total']} files · {n['symbols_changed']} symbols · Risk {n['risk_max']}/100 · {n['entries_count']} entries",
         field(
@@ -325,24 +391,7 @@ def build(data, target=None, *, patches=None, intent="explain", side=None):
     elif target.startswith(("module:", "edge:")):
         lines.extend(architecture(data, side or "after", target))
     else:
-        sides = [side] if side else ["after", "before"]
-        keys = {k for s in sides for k in data[s]["nodes"]}
-        matches = (
-            [target]
-            if target in keys
-            else sorted(
-                k
-                for k in keys
-                if k.endswith("/" + target) or k.rsplit("#", 1)[-1] == target
-            )
-        )
-        if len(matches) != 1:
-            raise ValueError(
-                ("Ambiguous" if matches else "Unknown")
-                + " target. Use the full file path or symbol key from impact query outline."
-            )
-        key = matches[0]
-        selected = next(s for s in sides if key in data[s]["nodes"])
+        selected, key = resolve_symbol(data, target, side)
         path = data[selected]["nodes"][key]["path"]
         lines.extend(symbol_context(data, selected, key))
         lines.append(diff_block(data, path, (patches or {}).get(path), key))
@@ -384,14 +433,104 @@ def copy(text):
     raise ValueError("No usable clipboard tool. Run without --copy to print Markdown.")
 
 
+def agent_context(data, target=None, side=None, intent="explain"):
+    """Keep structured evidence bounded without truncating JSON or mixing revisions."""
+    payload = dict(
+        schema="impact.context.v1",
+        base=data["base"],
+        head=data["head"],
+        target=target,
+        task=INTENTS[intent],
+        guidance=GUIDANCE,
+        omitted={},
+    )
+
+    def take(name, items, limit=12):
+        if len(items) > limit:
+            payload["omitted"][name] = len(items) - limit
+        return items[:limit]
+
+    if not target:
+        payload["scope"] = "overview"
+        payload["summary"] = take("summary", list(query.rows(data, "brief", [])), 30)
+        payload["unmapped"] = take("unmapped", data.get("unmapped", []))
+    elif target in data["changed_files"]:
+        payload["scope"] = "file"
+        payload["modules"] = {
+            s: data.get("structure", {}).get("files", {}).get(s, {}).get(target)
+            for s in ("before", "after")
+        }
+        keys = sorted(
+            k
+            for k in data["changes"]
+            if any(
+                data[s]["nodes"].get(k, {}).get("path") == target
+                for s in ("before", "after")
+            )
+        )
+        payload["changes"] = [
+            dict(
+                key=k,
+                change=data["changes"][k],
+                calls=data.get("call_deltas", {}).get(k, {}),
+            )
+            for k in take("changes", keys)
+        ]
+    elif target.startswith(("module:", "edge:")):
+        side = side or "after"
+        obj = architecture_target(data, side, target)
+        payload["scope"] = target.partition(":")[0]
+        payload["evidence"] = obj
+        if payload["scope"] == "module":
+            g = data["structure"]["module_graph"][side]
+            for kind in ("edges", "test_edges"):
+                links = [
+                    {k: v for k, v in e.items() if k != "sites"}
+                    for e in g.get(kind, [])
+                    if obj["id"] in (e["source"], e["target"])
+                ]
+                payload[kind] = take(kind, links)
+    else:
+        side, key = resolve_symbol(data, target, side)
+        payload["scope"] = "symbol"
+        facts = symbol_facts(data, side, key)
+        payload["evidence"] = {
+            name: take(name, value) if isinstance(value, list) else value
+            for name, value in facts.items()
+        }
+    if side:
+        payload["side"] = side
+    payload["limits"] = {
+        s: dict(
+            frontier=data[s].get("frontier"),
+            parse_issues=len(data[s].get("parse_issues", [])),
+        )
+        for s in ("before", "after")
+    }
+    if data.get("quality"):
+        payload["quality"] = data["quality"]
+    return payload
+
+
 def run(args, state):
     data, path = query.read_report(state, args.report)
     source = (
         query._patches(path, data)
-        if args.target and not args.target.startswith(("module:", "edge:"))
+        if not args.json
+        and args.target
+        and not args.target.startswith(("module:", "edge:"))
         else {}
     )
-    text = build(data, args.target, patches=source, intent=args.intent, side=args.side)
+    if args.json:
+        text = json.dumps(
+            agent_context(data, args.target, args.side, args.intent),
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+    else:
+        text = build(
+            data, args.target, patches=source, intent=args.intent, side=args.side
+        )
     if args.copy:
         copy(text)
     else:

@@ -6,6 +6,16 @@ import re
 from collections import Counter
 
 
+def for_comparison(state, base, head, path=None):
+    if path is None:
+        if not head:
+            return None
+        path = state / "quality" / f"{base}-{head}.json"
+        if not path.is_file():
+            return None
+    return load(path.read_bytes(), base, head)
+
+
 def load(raw, base, head):
     data = json.loads(raw)
     if (
@@ -104,7 +114,7 @@ def markdown(data):
             if total
             else "No conclusive trials"
         )
-        + f" · {counts['timeout']} timeouts · {counts['error']} errors"
+        + f" · Timeouts {counts['timeout']} · Errors {counts['error']}"
     )
     for row in data["mutations"]:
         test = " · " + row["test"] if row["test"] else ""
