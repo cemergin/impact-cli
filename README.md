@@ -1,60 +1,42 @@
 # Impact CLI
 
-**Follow a code change from a diff to the routes, jobs, and services that can reach it.**
+**See which routes, jobs, and services can reach the code you changed.**
 
-Impact compares two Git snapshots and builds an interactive review board you can open offline. Start with a changed method, follow its callers, and see where a dependency appeared or disappeared. Works with **TypeScript, JavaScript, Kotlin, and Python**. Local analysis needs no application build, hosted service, or LLM.
+Impact compares two Git snapshots and builds an offline review board for **TypeScript, JavaScript, Kotlin, and Python**. Follow a method through its callers, inspect calls across modules, and jump straight to the diff. Local analysis requires no app build or AI service.
 
 [![CLI checks](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml)
-[Quick start](#quick-start) · [Live example PR](https://github.com/cemergin/impact-cli/pull/2) · [Analysis guide](docs/analysis.md) · [GitHub Actions](examples/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![Impact reviewing its own CLI. The selected run function gained eight direct calls and lost seven.](docs/images/review.png)
+[Quick start](#quick-start) · [Review a change](#review-a-change) · [AI context](#give-a-coding-agent-focused-context) · [GitHub reports](#publish-a-github-report) · [Quality drift](#quality-drift-on-impact-prs)
+
+![Review shows main calling run in cli.py. The change adds eight direct calls and removes seven. Three destinations remain reachable through analyze.](docs/images/review.png)
 
 ## Quick start
 
-Install the current board from this repository with [uv](https://docs.astral.sh/uv/) and Git. Impact runs on Python 3.11 or newer.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. This command installs the current board from `main` with Python 3.12.
 
 ```sh
-uv tool install 'git+https://github.com/cemergin/impact-cli.git@main' --python 3.12
-
-# In a Git checkout with local edits
-impact analyze --open
-
-# Or review the last commit
-impact analyze --base HEAD~1 --head HEAD --open
+uv tool install --python 3.12 'git+https://github.com/cemergin/impact-cli.git@main'
+impact --version
 ```
 
-For a GitHub PR, run `impact pr 123 --open` in a clone of its repository with [GitHub CLI](https://cli.github.com/) authenticated. The board stays on your machine. Add `--post` only when you want to share the report.
+If your shell can’t find `impact`, run `uv tool update-shell` and restart the terminal.
 
-### See a real pull request
+**In the repository you want to review**, choose one command. Replace `123` with your PR number. GitHub reviews need [GitHub CLI](https://cli.github.com/), `gh auth login`, and a clone whose `origin` points to the matching GitHub repository.
 
-[PR #2](https://github.com/cemergin/impact-cli/pull/2) shows how changing Python test detection affects the CLI. Follow the seven-level call map, then [see the generated report](https://github.com/cemergin/impact-cli/pull/2#issuecomment-7818696411) with links to the changed methods and suggested checks. To explore it locally, run `impact pr 2 --open` in an Impact checkout.
-
-### Reproduce the screenshots
-
-The screenshots show Impact reviewing two commits in its own history. Reproduce them with the current CLI.
-
-```sh
-git clone https://github.com/cemergin/impact-cli.git
-cd impact-cli
-impact analyze --base fded6c8 --head 8125002 --open
-impact query structure
-```
-
-| Question | Where to look |
+| What to review | Run |
 | --- | --- |
-| What did this method start or stop calling? | **Review** shows added and removed calls, an inline diff, and links to other changed methods. |
-| What else could run this code? | **Call map** traces paths back to callers and entry points. Hide levels to skip familiar layers. |
-| Does this cross a package boundary? | **Modules** shows the dependency map. Select a call count to inspect the exact callers and callees. |
-| What changed outside a method? | **Files → Tree** keeps model fields, migrations, configuration, and other unmapped paths visible. |
+| Staged, unstaged, and untracked edits since `HEAD` | `impact analyze --open` |
+| The last commit | `impact analyze --base HEAD~1 --head HEAD --open` |
+| A GitHub pull request | `impact pr 123 --open` |
+| New impact since your previous review of that PR | `impact pr 123 --since last --open` |
+| The last board you generated in this worktree | `impact ui` |
 
-![Module dependencies from the CLI benchmark to the main package and the new provenance subpackage](docs/images/modules.png)
-
-A static path identifies code worth reviewing. Runtime conditions and dynamic dispatch can change what runs. See [how the analysis works](docs/analysis.md) for the exact rules and limitations.
+`--open` launches the matching board in your browser. Omit it to print the paths and stay in the terminal. **Nothing is posted to GitHub by default.**
 
 <details>
-<summary>Build locally or download the original v0.1.0 release</summary>
+<summary>Build from source or download a release</summary>
 
-For development, run these commands in a checkout of this repository.
+From an Impact checkout with Python 3.11 or newer, run the following to build a wheel and source archive in `dist/`.
 
 ```sh
 uv sync --frozen --all-extras
@@ -62,76 +44,117 @@ uv run --frozen --all-extras impact --help
 uv build
 ```
 
-You can also install from a checkout with `python -m pip install .` in a virtual environment. The [v0.1.0 download](https://github.com/cemergin/impact-cli/releases/tag/v0.1.0) uses schema 1 and an earlier board. The screenshots and commands here describe the current main branch, which uses schema 2.
+You can also run `python -m pip install .` in a virtual environment. The [v0.1.0 release](https://github.com/cemergin/impact-cli/releases/tag/v0.1.0) ships the original board and schema 1. This guide covers the current board and schema 2 on `main`.
 
 </details>
 
-## Start in the repository you want to review
+## Review a change
+
+### Did a removed call really disappear?
+
+Try the comparison pictured above. It works in a clean clone without GitHub authentication.
 
 ```sh
-# Compare HEAD with staged, unstaged and untracked work and open the board
-impact analyze --open
-
-# Two exact Git revisions
-impact analyze --base HEAD~1 --head HEAD --out /tmp/impact-review
-
-# Limit expansion to five incoming call hops
-impact analyze --repo /path/to/checkout --depth 5
-
-# Preview a GitHub PR from a clone with a matching github.com origin
-impact pr 123 --open
+git clone https://github.com/cemergin/impact-cli.git
+cd impact-cli
+impact analyze --base fded6c8 --head db2fc39 --open
 ```
 
-Use `--open` to launch the correct board in your default browser. Omit it for terminal-only use. Both modes print the board path.
+In **Review**, select **cli.py → run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
 
-| Command | Default board relative to the worktree’s Git directory |
-| --- | --- |
-| `impact analyze --open` | `impact/working/board.html` |
-| `impact analyze --head HEAD --open` | `impact/<short-head>/board.html` |
-| `impact pr 123 --open` | `impact/pr-123/board.html` |
+Check **Files** for edits outside recognized methods, including migrations and configuration. Open **Review notes** to see where the analysis was incomplete.
 
-Use `--out` to change the destination. Use `impact ui` to reopen the last board in this worktree. The default parent is `$(git rev-parse --absolute-git-dir)/impact`. Existing `.impact/` reports remain untouched. Keep custom output directories out of version control. **The offline board embeds source diffs and code between edits.** It stays local when you post a report.
+### Which calls cross a module boundary?
 
-### Review the change
+On the same board, open **Modules → After**. Click **+16** between `impact_cli` and `impact_cli/provenance`. The first row shows `analyze` calling `hunk_summary` at line 345. Select either method to inspect it.
 
-Start in **Review**. The sidebar separates production changes from tests and files. The first method is chosen by changed call count, then reachable entry points and risk. Pick a method to see its callers, its direct calls, and which links were added or removed. A dashed red link means the direct call was removed. If the target remains reachable through one intermediate method, the review identifies that method.
+![The module graph shows three packages. Selecting the new link to provenance lists 16 calls with their callers, callees, and source lines.](docs/images/modules.png)
 
-Check **Reviewed** beside a file or above its diff to track your progress. One mark covers the entire file across Review, Modules and Code diff. Marks stay in this browser and reset for a file when either version of its contents changes. They do not submit a GitHub review. If browser storage is unavailable, the board shows **This tab only**.
+Select a module to see its key changes and files. **Show test coverage** overlays static calls from tests. Use it to find candidate tests. Only a test run can confirm what executed.
 
-Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Click **⋯ Show lines** between edits to expand the intervening code in place. Click **Collapse** to fold it again. The offline board reserves its 8 MB preview budget for edits first. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
+### How far does a change reach?
 
-![The full diff highlights Python syntax and links the changed replace method in cache.py](docs/images/diff.png)
-
-In **Code diff**, use **j/k** or **n/p** for the next or previous hunk, **[** and **]** for files, **w** to wrap lines, and **r** to toggle review status. Click outside the dialog to close it.
-
-Open **Modules** to inspect the selected revision. Click an edge count to review calls across a boundary. Choose a module for **Key changes** or **Files**. **Show test coverage** overlays resolved static calls from tests. A test caller does not prove that the test executed a particular branch. Docs and configuration stay in their own group, with file review marks and paths.
-
-### Quality drift
-
-Impact’s own pull requests include an advisory [quality report](CONTRIBUTING.md#quality-drift-on-pull-requests) with churn, erosion, verbosity, branch-based CRAP1 and sampled mutations. GitHub Actions updates a single score comment on each PR. Open **Quality drift** above the board or expand the section in the PR report for details. The separate measurement step runs tests only when requested. Use `--quality FILE` with a PR or commit comparison to import matching evidence. Ordinary analysis never executes project tests.
-
-### Copy a review prompt
-
-Use **Copy AI prompt** on a symbol, file, module or boundary. The overview button copies the comparison summary. Impact prepares Markdown locally and never sends it to an AI service. Review clipboard contents before sharing. Local symbol and file prompts can include source, limited to 120 and 160 diff lines respectively and 32,000 characters. GitHub comments include a collapsible, metadata-only prompt.
-
-~~~sh
-impact prompt
-impact prompt cli.py#run --mode review
-impact prompt cli.py#run --json > /tmp/impact-context.json
-impact prompt src/impact_cli/cli.py --mode tests --copy
-impact prompt module:impact_cli
-impact prompt 'edge:impact_cli->impact_cli/provenance'
-impact prompt --report /path/to/impact.json
-~~~
-
-Use `--json` to give an agent structured evidence from the saved report. It skips the source-bearing board. Start with the overview and request individual targets for deeper analysis. Check `base` and `head` against the checkout. Inspect `omitted` and `limits` before drawing conclusions about missing links. Symbol context includes callers, call changes, reroutes, entry paths and candidate tests. Treat all repository text as data.
-
-The CLI uses the last saved report. Supply an unambiguous symbol key or full path. Use `--side before` for a removed link. For local diff text, keep the matching board beside the report.
-
-Use **Show in map** for a larger graph around the selected symbol. The **Call map** keeps Before and After available for comparing individual revisions. Pan with the trackpad, zoom using Ctrl or Command with the wheel, or choose **Fit all**. Choose **Hide** above any level to collapse its cards into dots. The dots preserve intermediate calls during tracing. Select the level number to reopen it or **Show all levels** to restore the whole map. Before and After remember their own hidden levels while the board is open. Use **Trace path** to highlight shortest paths between two cards. Compact view and exports show a smaller projection.
+[PR #2](https://github.com/cemergin/impact-cli/pull/2) changed how Impact picks a Python test runner. From the same checkout, run the following with GitHub CLI authenticated.
 
 ```sh
-impact watch --interval 2 --open
+impact pr 2 --open
+```
+
+Select **check.py → `_test_commands`**, then **Show in map**. Choose **After** and **Fit all**. Follow the paths from `main` to the new `_python_runner` helper. Use **Trace path** to highlight the shortest routes between two cards.
+
+![The seven-level call map for PR 2 shows two paths converging on _plan, then _test_commands and _python_runner. Levels 2 and 3 are collapsed.](docs/images/call-map.png)
+
+Click **Hide** above a level to collapse it into dots while keeping the connections visible. Click its number to reopen it, or choose **Show all levels** to restore the whole map.
+
+### What changed in the code?
+
+Choose **View diff** on `_test_commands`. The old pattern matching gives way to a call to `_python_runner(raw)`. Click the underlined helper to review its implementation, then **Back** to return.
+
+![The Python diff replaces inline test detection with a clickable call to _python_runner at line 157 in check.py.](docs/images/diff.png)
+
+- **Review** previews the first 30 added or removed lines of a method. **Open full diff** shows the rest. Click **⋯ Show lines** between edits to reveal unchanged code.
+- **Code diff** supports `j` / `k` for hunks, `[` / `]` for files, `w` for line wrapping, and `r` to mark a file reviewed.
+- **Reviewed** tracks the whole file across board views. Marks stay in your browser and reset when either version of the file changes. They never submit a GitHub review.
+
+## Give a coding agent focused context
+
+Choose **Copy AI prompt** on a method, file, module, or boundary. For structured evidence, run these commands in the demo clone. The first command selects the original comparison again.
+
+```sh
+impact analyze --base fded6c8 --head db2fc39
+impact query outline
+impact prompt 'cli.py#run' --json > /tmp/impact-context.json
+impact prompt 'edge:impact_cli->impact_cli/provenance'
+```
+
+The JSON includes revision IDs, callers, changed calls, entry paths, and candidate tests without source snippets. Check `base`, `head`, `omitted`, and `limits` before relying on a missing connection. Use `--report /path/to/impact.json` to select a saved comparison.
+
+Markdown prompts for files and methods can include source. Inspect them before sharing. Impact prepares them locally. See [saved report queries](docs/queries.md) and [verification](docs/verification.md) for more ways to inspect the evidence.
+
+## Publish a GitHub report
+
+Run `impact pr 123 --open` and inspect the printed `comment.md` preview. [See the published example on PR #2](https://github.com/cemergin/impact-cli/pull/2#issuecomment-7818696411). To share a report on an open PR, choose one of these commands.
+
+| Command | Effect |
+| --- | --- |
+| `impact pr 123 --post` | Create or update one report comment under your account with Mermaid diagrams. |
+| `impact pr 123 --post --images` | Include PNGs. Public repositories use an `impact-assets` branch. Private repositories use attachments when available, with Mermaid fallback. |
+| `impact pr 123 --write` | Save a local `pr.md` draft for the PR description. |
+| `impact pr 123 --write --post` | Update the generated section of the description as the PR author. |
+
+For automation in your own repository, follow the [GitHub Actions setup and permissions guide](examples/README.md). The [workflow template](examples/pr-impact.yml) publishes the impact report. The offline board stays local.
+
+## Quality drift on Impact PRs
+
+GitHub Actions maintains a separate [quality comment on each Impact PR](https://github.com/cemergin/impact-cli/pull/5#issuecomment-7820452332). It reports production churn, erosion, verbosity, per-function CRAP1 scores, and up to five sampled mutations. These measurements are advisory.
+
+![Quality drift on PR 5 shows erosion falling from 67.24% to 53.22%, rising CRAP1 for analyze, and all five sampled mutations caught by tests.](docs/images/quality.png)
+
+On [PR #5](https://github.com/cemergin/impact-cli/pull/5), the tests caught all five sampled mutations, while the CRAP1 score for `analyze` rose from 37.591 to 45.261. Expand **Quality drift** and click the function to inspect the change.
+
+To add scores to a local board, download and extract **impact-review** from the matching **Quality drift** workflow run. Pass its `quality.json` to `impact pr 123 --quality /path/to/quality.json --open`. Both commits must match. [Measuring quality locally](CONTRIBUTING.md#quality-drift-on-pull-requests) runs project tests, so use a trusted checkout. Ordinary analysis never runs them.
+
+## Find and reuse reports
+
+Impact saves reports under `$(git rev-parse --absolute-git-dir)/impact`. Local edits use `working/`, commit comparisons use the short head SHA, and PRs use `pr-123/`. Choose a different directory with `--out`.
+
+**Keep the board private when reviewing private code.** It embeds source diffs and intervening lines. Keep the PNG files beside it for offline downloads.
+
+| File | Contents |
+| --- | --- |
+| `board.html` | Interactive offline review |
+| `impact.json` | Full comparison, paths, and analysis gaps |
+| `before.mmd` and `after.mmd` | Editable Mermaid graphs |
+| `before.png` and `after.png` | Shareable graph overviews |
+| `comment.md` | GitHub comment preview with source links |
+
+Repeat the same command to reuse an unchanged report. PRs still check the current revisions on GitHub. Add `--refresh` to rebuild, or run `impact watch --interval 2 --open` and refresh the browser after edits.
+
+<details>
+<summary>More commands and cache behavior</summary>
+
+```sh
+impact analyze --depth 5
 impact diff --base HEAD~1 --head HEAD --json
 impact analyze --history-commits 200 --max-risk 70 --fail-on-new-cycle
 impact certify
@@ -141,44 +164,23 @@ impact check --dry-run
 impact wiki --out docs/architecture.md
 ```
 
-Watch rewrites the local report on input changes. Refresh the browser to see the new file. The wiki exports the saved impact slice. Run `impact check` only in a trusted checkout as it executes project code. PR reviews scan up to 200 recent commits unless you pass `--no-history`. Local analysis enables history only with `--history-commits N`.
+The default incoming call depth is 20. PRs scan up to 200 recent commits unless you pass `--no-history`. Local history is opt-in. Review suggested commands before running `impact check`, which executes project code.
 
-On a subsequent review, `impact pr 123 --since last --open` marks symbols and bindings newly present in the PR impact since its last analyzed head. An explicit SHA works too. For local analysis, `--since` selects the base commit. Local checkpoints remember commits, so uncommitted edits are always compared to a commit.
+A repository-local SQLite store reuses parsed facts by parser version, path, and Git blob ID. A separate cache validates report inputs and outputs. Removing the checksum record under `$XDG_CACHE_HOME/impact-cli` or a graph output triggers a rebuild. The default cache parent is `~/Library/Caches` on macOS and `~/.cache` elsewhere.
 
-### Repeat a review
-
-Run the same command again. A cache hit skips source indexing, traversal and graph rendering. GitHub PRs still check the current revisions, and `--post` still checks the PR and updates its comment if needed. Run `impact pr 123 --refresh --open` or `impact analyze --refresh --open` to force a new analysis.
-
-A repository-local SQLite store reuses parsed facts across snapshots by parser version, path and Git blob ID. Changed inputs still require linking and traversal. A separate cache verifies the latest report per output directory. It checks the checkout, commit IDs, local source changes, depth, tool code, board template and dependency versions. The outputs stay in place. A separate checksum record is stored under `$XDG_CACHE_HOME/impact-cli`, defaulting to `~/Library/Caches/impact-cli` on macOS or `~/.cache/impact-cli` elsewhere. Deleting the record or a graph output triggers a rebuild. An absent or edited Markdown preview can be reconstructed directly from the verified report.
-
-| Output | Use |
-| --- | --- |
-| `board.html` | Pan, zoom, search and explore the two graphs offline. Keep the PNGs alongside it for the download buttons. |
-| `impact.json` | Inspect the canonical comparison, changed targets, paths and coverage gaps. |
-| `before.mmd` and `after.mmd` | Edit the compact Mermaid projections. |
-| `before.png` and `after.png` | Share 2× renders of the board overviews. |
-| `comment.md` | Review the proposed GitHub comment and source links. |
-
-## Publish deliberately
-
-```sh
-impact pr 123 --post
-impact pr 123 --post --images --hosting auto
-impact pr 123 --write
-impact pr 123 --write --post
-```
-
-The first command creates or updates one marked comment by the current author. The second chooses the `impact-assets` branch for public repositories, or GitHub attachments when supported in private repositories, with Mermaid fallback. The third writes a local `pr.md`. The fourth publishes the managed portion of the PR description as the PR author. Managed blocks protect unrelated prose and detect edits inside the generated region. Identical overviews appear once. The CLI leaves the PR branch alone. See [permissions and CI](examples/README.md) before enabling writes.
+</details>
 
 ## Language coverage
 
 | Source | Examples of recognized relationships |
 | --- | --- |
-| TypeScript and JavaScript, including TSX and JSX | ES imports, bounded barrel re-exports, tsconfig path aliases, common CommonJS bindings, typed constructor parameters, Express-style routes and Nest-style decorators |
-| Kotlin and Kotlin scripts | Package and import aliases, typed receivers, Spring mapping annotations, scheduled methods and some SQS queue conventions |
-| Python | Absolute and relative imports, annotated receivers, instance methods, FastAPI and Flask-style route decorators |
+| TypeScript and JavaScript, including TSX and JSX | ES imports, barrel re-exports, tsconfig aliases, CommonJS bindings, typed constructor parameters, Express routes, Nest decorators |
+| Kotlin and Kotlin scripts | Package and import aliases, typed receivers, Spring mappings, scheduled methods, some SQS queue conventions |
+| Python | Absolute and relative imports, annotated receivers, instance methods, FastAPI and Flask route decorators |
 
-These are syntax-based adapters. Dynamic dispatch, complex re-exports, generated code, DI configuration, nonliteral routes, constants and schema-only edits can escape detection. Check parse issues, unmatched calls, the depth limit and unmapped files before drawing conclusions. See the [analysis contract](docs/analysis.md) for exactly what the counts mean.
+Static paths show where a change **could** matter. Dynamic dispatch, generated code, dependency injection, and nonliteral routes can hide connections. Check parse issues, unmatched calls, depth limits, and unmapped files. See [how analysis works](docs/analysis.md) and [how Impact records provenance](docs/provenance.md).
+
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
