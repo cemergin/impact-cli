@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change impact</title>
+<style>
+*{box-sizing:border-box}body{font:14px system-ui;color:#21364a;background:white;margin:0;display:flex;flex-direction:column;height:100dvh}
+header,footer,.row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}header,footer{padding:13px 20px;border-bottom:1px solid #d6dee6}
+h1{font-size:19px;letter-spacing:-.6px;margin:0 16px 0 0}h2{font-size:17px;letter-spacing:-.3px;margin:0 0 6px}h3{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#566b80;margin:20px 0 8px}
+button,input,select{font:inherit;font-size:13px;color:inherit;background:white;padding:8px 11px;border:1px solid #d7e0ea;border-radius:8px}
+button{cursor:pointer}button:hover,button.on{background:#e4efff;border-color:#93b6e8}button.on{font-weight:600}
+.spacer{flex:1}main{display:flex;min-height:0;flex:1}aside{width:324px;overflow:auto;border-left:1px solid #d6dee6;padding:17px;overflow-wrap:anywhere}
+small,.muted,footer{color:#596f83;font-size:12px;line-height:1.5}#viewport{overflow:hidden;flex:1;position:relative;cursor:grab;background:radial-gradient(#cfd8e0 1px,transparent 1px) 0 0/18px 18px #f7f9fb;touch-action:none;min-width:0}
+#paper{position:absolute;transform-origin:0 0;user-select:none}g[data-id]{cursor:pointer}g[data-id]:hover rect,g.focus rect{stroke:#254976;stroke-width:3}
+#list button{display:block;text-align:left;width:100%;margin:6px 0;padding:9px;font-weight:550;overflow-wrap:anywhere}
+#list small{display:block;font-weight:400}#search{width:100%;margin:7px 0}footer{border-top:1px solid #d6dee6;justify-content:space-between}
+#inspect{line-height:1.55}.tag{color:#814519;font-weight:650;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+#paper .neighbor{position:absolute;width:272px;height:108px;text-align:left;white-space:normal;overflow-wrap:anywhere;border:1.5px solid #adc0d4;background:#fff;box-shadow:0 3px 5px #192a3d0a;border-radius:12px;padding:12px}
+.neighbor strong{font-size:15px;line-height:1.28;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.neighbor:hover{outline:2px solid #3d6496}#paper .anchor{outline:3px solid #315280}
+@media(max-width:760px){main{flex-direction:column}aside{width:100%;max-height:37%;border-top:1px solid #d6dee6}header,footer{padding:8px 10px}header{gap:5px}h1{font-size:16px}button{padding:6px}footer .muted{display:none}}
+</style>
+<header><h1>Change impact</h1><button id="before">Before</button><button id="after">After</button><button id="home">Overview</button><span class="spacer"></span><small id="refs"></small><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></header>
+<main><div id="viewport"><div id="paper"></div></div><aside>
+<div id="inspect"></div><h3>Explore symbols</h3><input id="search" placeholder="Search a method, file or route" aria-label="Search symbols">
+<div id="list"></div></aside></main>
+<footer><span id="status"></span><span class="muted">Static candidates · Select any node to explore calls · Drag to pan</span><div class="row"><button id="minus">−</button><small id="scale"></small><button id="plus">+</button><button id="fit">Fit</button></div></footer>
+<script>
+const [report,svgs,charts]=/*PAYLOAD*/;
+const $=id=>document.getElementById(id),paper=$('paper'),canvas=$('viewport'),info=$('inspect');
+const put=(p,tag,txt,cls='')=>{let el=document.createElement(tag);el.className=cls;el.textContent=txt;p.append(el);return el};
+const colors={added:'#dff6ed',edited:'#ffedd0',removed:'#ffe3e1',relinked:'#ede7ff',context:'#fff'};
+let side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
+function transform(){paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
+function fit(){zoom=Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h);x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
+function scale(f,a=canvas.clientWidth/2,b=canvas.clientHeight/2){let n=Math.min(3,Math.max(.05,zoom*f));x=a-(a-x)*n/zoom;y=b-(b-y)*n/zoom;zoom=n;transform()}
+function overview(key){
+ selected=null;side=key;graph=report[key];paper.innerHTML=svgs[key];info.replaceChildren();
+ for(let name of ['before','after'])$(name).classList.toggle('on',side===name);
+ const box=paper.firstElementChild.viewBox.baseVal;w=box.width;h=box.height;
+ for(let g of paper.querySelectorAll('g[data-id]'))g.onclick=()=>explore(g.dataset.id);
+ put(info,'h2',key==='before'?'Baseline':'Proposed changes');
+ put(info,'div',Object.values(graph.nodes).filter(n=>!n.depth).length+' changed symbols · '+graph.entries.length+' entry bindings');
+ put(info,'p','Each route shows one shortest path to a change. An arrow can include conditional calls. Select a card to inspect its callers and dependencies.','muted');
+ if(graph.frontier)put(info,'p',graph.frontier+' callers beyond the depth limit.');
+ const detail=put(info,'details','');put(detail,'summary','Analysis limits');
+ put(detail,'p',graph.unresolved+' unmatched or external calls in this view. '+graph.tests.length+' candidate test callers.','muted');
+ for(const [label,paths] of [['Unmapped files',report.unmapped],['Parse issues',graph.parse_issues]]){
+  put(detail,'h3',label+' · '+paths.length);for(const path of paths.slice(0,30))put(detail,'p',path,'muted')
+ }
+ $('status').textContent=report.indexed_files+' files indexed · '+graph.parse_issues.length+' parse issues · '+report.unmapped.length+' unmapped changes';
+ $('search').value='';list();fit()
+}
+function list(){
+ let q=$('search').value.toLowerCase(),l=$('list');l.replaceChildren();
+ const matches=Object.entries(graph.nodes).filter(([k,n])=>(k+' '+(routes.get(k)||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].depth-b[1].depth||a[1].test-b[1].test||a[0].localeCompare(b[0],'en'));
+ for(const [k,n] of matches.slice(0,200)){const b=put(l,'button',n.label);put(b,'small',n.change+' · '+n.domain+' · L'+n.line);b.style.borderLeft='5px solid '+(n.depth?'#b6cadc':({added:'#64b798',edited:'#df9d40',removed:'#c87572',relinked:'#9884d6'})[n.change]);b.onclick=()=>explore(k)}
+ if(matches.length>200)put(l,'small','Showing 200 of '+matches.length+' · refine the search')
+}
+let routes;
+function show(key){routes=new Map(report[key].entries.map(e=>[e.path[0],e.name]));overview(key)}
+function explore(k){
+ selected=k;paper.replaceChildren();info.replaceChildren();const n=graph.nodes[k];
+ put(info,'div',n.change+' · '+n.language,'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+n.module+' · '+n.domain);
+ for(let e of graph.entries.filter(e=>e.path[0]===k))put(info,'p',e.name);
+ const incoming=graph.edges.filter(e=>e[1]===k),out=graph.edges.filter(e=>e[0]===k);
+ const group=(a,i)=>[...new Set(a.map(e=>e[i]))];
+ const left=group(incoming,0),right=group(out,1);
+ put(info,'p',left.length+' callers · '+right.length+' callees in this slice. '+n.unresolved+' unmatched or external calls.','muted');
+ put(info,'button','← Overview').onclick=()=>show(side);
+ const details=put(info,'details','');put(details,'summary','Call sites · '+(incoming.length+out.length));
+ for(let [a,b,line,kind] of incoming.concat(out))put(details,'p',graph.nodes[a].label+' → '+graph.nodes[b].label+' · '+kind+' · L'+line,'muted');
+ w=1080;h=Math.max(1,left.length,right.length)*138+56;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',w);svg.setAttribute('height',h);paper.append(svg);
+ let wires='<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#6c8299" d="M0 0L6 3L0 6Z"/></marker></defs>';
+ for(const [i,keys] of [left,[k],right].entries()){
+  const px=20+i*384;
+  const heading=put(paper,'strong',['Callers','Selected symbol','Calls'][i]);heading.style.cssText='position:absolute;top:8px;left:'+px+'px';
+  keys.forEach((id,j)=>{const v=graph.nodes[id],py=(h-36)/2+24+(j-(keys.length-1)/2)*138;
+   let b=put(paper,'button','',i===1?'neighbor anchor':'neighbor');b.style.left=px+'px';b.style.top=(py-54)+'px';b.style.background=colors[v.change];b.onclick=()=>explore(id);
+   put(b,'small',v.change+' · '+v.domain);put(b,'strong',v.label);b.title=id;
+   if(i!==1){const x0=i===0?292:676,cy=(h-36)/2+24,y0=i===0?py:cy,y1=i===0?cy:py;
+    wires+='<path d="M'+x0+' '+y0+' C'+(x0+60)+' '+y0+' '+(x0+52)+' '+y1+' '+(x0+111)+' '+y1+'" fill="none" stroke="#6c8299" stroke-width="2" marker-end="url(#arr)"/>'}
+  })
+ }
+ svg.innerHTML=wires;fit();info.parentElement.scrollTop=0
+}
+$('refs').textContent=report.base.slice(0,10)+' → '+report.head.slice(0,12);
+for(const k of ['before','after'])$(k).onclick=()=>show(k);
+$('home').onclick=()=>show(side);$('fit').onclick=fit;$('search').oninput=list;
+$('plus').onclick=()=>scale(1.25);$('minus').onclick=()=>scale(.8);
+$('save').onclick=()=>{const a=document.createElement('a');a.download=side+'.mmd';a.href=URL.createObjectURL(new Blob([charts[side]]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('image').onclick=()=>{const a=document.createElement('a');a.download=a.href=side+'.png';a.click()};
+canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id]'))return;drag=[e.clientX-x,e.clientY-y];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];transform()}};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.onwheel=e=>{e.preventDefault();const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
+window.onresize=fit;window.onkeydown=e=>{if(e.key==='Escape')show(side)};show(Object.keys(report.after.nodes).length?'after':'before')
+</script></html>
