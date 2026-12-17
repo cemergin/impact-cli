@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Inspect Python test declarations and imports to select a runner. Ignore fixture text and skip helper modules without tests.
+
 - Follow Python imports from a top-level `src/` layout, dotted module imports, annotated bindings and module instances. Keep empty FastAPI paths under their router prefix.
 - Prefer explicit instance fields over shadowing parameters. Read TypeScript parameter syntax directly, distinguish named exports from defaults, and extract Spring paths independently of annotation order.
 - Handle comments from deleted accounts and provide a scoped Git credential helper for missing revisions in the example workflow.
