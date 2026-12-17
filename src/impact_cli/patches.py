@@ -29,6 +29,28 @@ def parse_patch(lines):
     return {"added": added, "removed": removed, "hunks": hunks}
 
 
+def between_hunks(raw, hunks, budget):
+    """Include just the unchanged lines between consecutive Git hunks."""
+    lines = raw.split(b"\n")
+    gaps = []
+    for (_, start, rows), (old, new, _) in zip(hunks, hunks[1:]):
+        first = start + sum(not row.startswith("-") for row in rows)
+        missing = lines[first - 1 : new - 1]
+        size = sum(len(line) + 2 for line in missing)
+        if size > budget:
+            gaps.append(None)
+            continue
+        budget -= size
+        gaps.append(
+            [
+                old - len(missing),
+                first,
+                [" " + line.decode() + "\n" for line in missing],
+            ]
+        )
+    return gaps, budget
+
+
 def patches(pairs):
     # A single no-index diff also covers untracked files. Synthetic numeric
     # names avoid filename quoting and keep project attributes out of the diff.
@@ -99,6 +121,15 @@ def patches(pairs):
             result[path] = parse_patch(
                 line + "\n" for line in part.decode().split("\n") if line
             )
-            if colors := highlight(path, pairs[path], result[path]["hunks"]):
-                result[path]["colors"] = colors
+    # Reserve space for actual edits across all files before adding context.
+    for path in files:
+        patch = result[path]
+        hunks = patch.get("hunks", [])
+        visible = list(hunks)
+        if len(hunks) > 1:
+            gaps, budget = between_hunks(pairs[path][1], hunks, budget)
+            patch["gaps"] = gaps
+            visible.extend(gap for gap in gaps if gap is not None)
+        if colors := highlight(path, pairs[path], visible):
+            patch["colors"] = colors
     return result

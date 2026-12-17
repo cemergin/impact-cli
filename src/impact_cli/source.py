@@ -104,7 +104,11 @@ def working(repo, head, out):
             content[path] = src.read_bytes()
             index[path] = "local-" + hashlib.sha256(content[path]).hexdigest()
         else:
-            index[path] = "local"
+            # Track non-source edits for the review checklist without retaining their contents.
+            with src.open("rb") as stream:
+                index[path] = (
+                    "unparsed-" + hashlib.file_digest(stream, "sha256").hexdigest()
+                )
     return index, content
 
 
@@ -182,7 +186,7 @@ def snapshots(repo, base, tip, parse, updates, local, store=None):
     hashes = {
         p: (blob_id(local[p]) if p in local else after.get(p))
         for p in changed
-        if after.get(p) != "local"
+        if not after.get(p, "").startswith("unparsed-")
     }
     requests = {}
     queues = [c.get("queue", {}) for c in configs]
@@ -244,5 +248,5 @@ def snapshots(repo, base, tip, parse, updates, local, store=None):
         patches(pairs),
         configs,
         hashes,
-        (before.keys(), after.keys()),
+        (before, after),
     )

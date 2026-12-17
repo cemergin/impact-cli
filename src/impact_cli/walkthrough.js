@@ -156,6 +156,7 @@ function filterChanges(){
     group.open=true;
     const label=put(group,'summary','');label.title=path;
     put(label,'span',filename(path));put(label,'small',String(keys.length));
+    reviewCheckbox(label,path);
     for(const key of keys){
       const b=put(group,'button','','changeRow'),kind=changeOf(key);
       b.dataset.key=key;b.title=method(key)+' · '+path+' L'+reviewNode(key).line;
@@ -267,7 +268,8 @@ function renderStory(){
       put(story,'p','The selected revisions have no changed files or mapped symbols.','emptyText');
       return;
     }
-    storyTop(filename(focusFile));
+    const row=storyTop(filename(focusFile));
+    put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);
 
     put(story,'p',focusFile,'filePath');
     const keys=[...priorities.keys()].filter(k=>reviewNode(k).path===focusFile);
@@ -283,6 +285,7 @@ function renderStory(){
     if(count)put(row,'span',(kind==='gained'?'+ ':'− ')+count+' '+label,'callCount '+kind);
   }
   put(row,'span','','spacer');
+  reviewCheckbox(row,n.path,true);
   if(oldSide.nodes[focusKey]||newSide.nodes[focusKey])put(row,'button','Show in map ↗','textAction').onclick=()=>openMap(focusKey);
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
   for(const [target,middle] of via.slice(0,3)){

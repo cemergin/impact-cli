@@ -18,6 +18,9 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
+- Expand and collapse the lines between edits in the inline preview and full diff, with line numbers and syntax highlighting.
+- Mark changed files as reviewed across the board and resume in the same browser. Each file resets independently when its diff changes.
+
 - Explore changed folders, package dependencies and unmapped files in the board, the structure query and the wiki. Follow resolved calls to changed methods directly from highlighted diffs.
 
 - Open a PR in a focused review showing the title, production and test changes, direct call additions and removals, entry paths and inline diffs. Keep revision switching in the full map. Identify former direct calls that now pass through a helper.

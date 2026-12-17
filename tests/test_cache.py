@@ -92,6 +92,30 @@ class Reports(TestCase):
         self.assertEqual(data["changes"], {"orders.py#total": "removed"})
         self.invoke("analyze", hit=True)
 
+    def test_review_ids_follow_each_file_across_board_refreshes(self):
+        def versions():
+            self.invoke("analyze")
+            html = (self.out / "board.html").read_text()
+            ids, _ = json.JSONDecoder().raw_decode(html.split("const reviewIds=", 1)[1])
+            report = json.loads((self.out / "impact.json").read_text())
+            self.assertNotIn("reviewIds", report)
+            self.assertNotIn("private fixture", html)
+            return dict(zip(report["changed_files"], ids, strict=True))
+
+        self.src.write_text("def total(): return 2")
+        text = Path("notes.md")
+        text.write_text("private fixture A")
+        first = versions()
+        text.write_text("private fixture B")
+        second = versions()
+        self.assertEqual(first["orders.py"], second["orders.py"])
+        self.assertNotEqual(first["notes.md"], second["notes.md"])
+        self.src.unlink()
+        deleted = versions()
+        self.assertNotEqual(deleted["orders.py"], second["orders.py"])
+        self.assertEqual(deleted["notes.md"], second["notes.md"])
+        self.invoke("analyze", hit=True)
+
     def test_missing_or_tampered_output_and_corrupt_manifest(self):
         self.invoke("analyze")
         (self.out / "board.html").unlink()

@@ -465,7 +465,22 @@ def summary(data, charts, images=None):
     return defuse_mentions("\n\n".join(lines) + "\n")
 
 
-def report_files(data, patches=None):
+def review_ids(data, trees):
+    # A mark covers exactly one path and both versions of the file, even for deletions.
+    before, after = trees if trees is not None else ({}, {})
+    result = []
+    for path in data["changed_files"]:
+        pair = (
+            (before.get(path), after.get(path))
+            if trees is not None
+            else (data["base"], data["head"])
+        )
+        raw = json.dumps([path, *pair], ensure_ascii=True).encode()
+        result.append(hashlib.sha256(raw).hexdigest())
+    return result
+
+
+def report_files(data, patches=None, *, trees=None):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     files = {"impact.json": (raw + "\n").encode("utf8")}
     charts = {}
@@ -481,7 +496,8 @@ def report_files(data, patches=None):
         "/*walkthrough.css*/",
         Path(__file__).with_name("walkthrough.css").read_text(encoding="utf8"),
     )
-    for asset in ("map", "diff", "review", "walkthrough", "structure"):
+    tpl = tpl.replace("/*REVIEW_IDS*/", json.dumps(review_ids(data, trees)))
+    for asset in ("map", "diff", "review", "walkthrough", "structure", "progress"):
         tpl = tpl.replace(
             f"/*{asset}*/",
             Path(__file__).with_name(asset + ".js").read_text(encoding="utf8"),

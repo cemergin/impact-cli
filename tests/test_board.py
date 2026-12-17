@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from impact_cli.layout import layout
 from impact_cli.patches import patches
-from impact_cli.render import report_files
+from impact_cli.render import report_files, review_ids
 from impact_cli.graph import compare
 from impact_cli.syntax import parse
 
@@ -50,6 +50,35 @@ def downstream(): return changed()
             if name != "board.html":
                 self.assertNotIn(b"onerror=alert", raw)
         self.assertEqual(files, report_files(data, source))
+
+    def test_context_between_hunks_is_local_numbered_and_colored(self):
+        path = "demo.py"
+        middle = (
+            b"one = 1\n\npass\n# hidden caf\xc3\xa9\r\nvalue = 42\npass\npass\npass\n"
+        )
+        old = b"start = 0\n" + middle + b"end = 1\n"
+        new = b"start = 2\nmore = 0\n" + middle + b"end = 3\n"
+        source = patches({path: (old, new)})
+        diff = source[path]
+        self.assertEqual(
+            diff["gaps"], [[5, 6, [" # hidden café\r\n", " value = 42\n"]]]
+        )
+        self.assertIn((8, 10, "num"), diff["colors"]["after"][7])
+        self.assertEqual((diff["added"], diff["removed"]), (3, 2))
+        data = compare({path: parse(path, old)}, {path: parse(path, new)}, [path], 20)
+        data.update(base="a", head="b")
+        files = report_files(data, source)
+        for name, raw in files.items():
+            self.assertEqual(b"hidden caf" in raw, name == "board.html")
+
+    def test_context_budget_prioritizes_edits_in_every_file(self):
+        middle = b"pass\n" * 1000
+        old = b"x = 1\n" + middle + b"y = 2\n"
+        new = b"x = 3\n" + middle + b"y = 4\n"
+        with patch("impact_cli.patches.MAX_PATCH_BYTES", 1000):
+            result = patches({"a.py": (old, new), "b.py": (b"", b"pass\n")})
+        self.assertEqual(result["a.py"]["gaps"], [None])
+        self.assertEqual(result["b.py"]["added"], 1)
 
     def test_review_keeps_context_out_of_reverse_slice(self):
         path = "billing.py"
@@ -110,6 +139,14 @@ const changes={};
 const report={before:{nodes:{key:{line:2,last:200}}},after:{nodes:{key:{line:2,last:200}}}};
 """
         harness = r"""
+const testPatch={hunks:[[2,2,['+one',' a',' b',' c','+two',' d',' e',' f']],
+  [11,13,[' j',' k',' l','+three']]],gaps:[[8,10,[' g',' h',' i']]]};
+const folded=inlineChanges(testPatch).rows;
+assert.deepEqual(folded.map(r=>r.value??'…'),['+one',' a','…',' c','+two',' d','…',' l','+three']);
+const expanded=folded.flatMap(r=>r.hidden?.flatMap(i=>i.gap?[...patchRows(i.gap)]:i)??r);
+assert.deepEqual(expanded.map(r=>r.next),Array.from({length:15},(_,i)=>i+2));
+assert.deepEqual(expanded.filter(r=>!r.match).map(r=>r.value.trim()).join(''),'abcdefghijkl');
+assert.deepEqual(expanded.filter(r=>!r.match).map(r=>r.old),Array.from({length:12},(_,i)=>i+2));
 for(const count of [1,29,30,31,80]){
   const lines=Array.from({length:count-1},(_,i)=>'+edit '+i);
   const patch={hunks:[[1,1,['-outside','+outside','-first',' context']],
@@ -144,6 +181,57 @@ assert.ok(path.endsWith('464 90'));
 assert.ok(wirePath(pos(1),pos(2),[],folded,320).startsWith('M346 90'));
 assert.equal(wirePath(pos(2),pos(1),null,folded,320),'M410 90 h18 V302 H318 V90 H332');
 assert.deepEqual(columnLayout(4,new Set()),normal);
+"""
+        subprocess.run(
+            ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
+
+    def test_review_ids_distinguish_paths_and_both_revisions(self):
+        data = {"changed_files": ["a.py", "b.py"]}
+        old = {"a.py": "old", "b.py": "old"}
+        new = {"a.py": "new", "b.py": "new"}
+        ids = review_ids(data, (old, new))
+        self.assertNotEqual(ids[0], ids[1])
+        old["a.py"] = "updated base"
+        current = review_ids(data, (old, new))
+        self.assertNotEqual(ids[0], current[0])
+        self.assertEqual(ids[1], current[1])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_review_marks_are_local_scoped_and_resilient(self):
+        script = (Path(__file__).parents[1] / "src/impact_cli/progress.js").read_text()
+        setup = r"""
+const assert=require("node:assert/strict");
+const storage=new Map();
+const localStorage={getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val)};
+const window={addEventListener(){}},document={querySelectorAll:()=>[]};
+let box;
+const put=(p,tag)=>tag==="input"?box:{};
+function openBoard(number,reviewIds){
+  const report={project:"org/demo",pr_number:number,changed_files:["a.py","b.py"]};
+"""
+        harness = r"""
+  const toggle=(path,checked)=>{
+    const parent={};
+    box={dataset:{},setAttribute(){}};
+    reviewCheckbox(parent,path);
+    box.checked=checked;box.onchange();
+  };
+  return {reviewed,toggle};
+}
+const first=openBoard(1,["a1","b1"]);
+first.toggle("a.py",true);first.toggle("b.py",true);
+assert.equal(openBoard(1,["a1","b1"]).reviewed.size,2);
+assert.equal(openBoard(2,["a1","b1"]).reviewed.size,0);
+const next=openBoard(1,["a2","b1"]);
+assert.deepEqual([...next.reviewed],["b1"]);
+next.toggle("b.py",false);
+assert.equal(openBoard(1,["a2","b1"]).reviewed.size,0);
+localStorage.getItem=()=>{throw Error("Storage disabled")};
+localStorage.setItem=localStorage.getItem;
+const offline=openBoard(1,["a1","b1"]);
+offline.toggle("a.py",true);
+assert.equal(offline.reviewed.size,1);
 """
         subprocess.run(
             ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True

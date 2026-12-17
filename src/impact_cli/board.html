@@ -129,7 +129,7 @@ aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <button id="openDiff"><svg viewBox="0 0 20 20"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Code diff <span id="diffCount"></span></button>
 </header>
 <section id="walk" aria-label="Change review">
-<div id="intro"><h1 id="prTitle"></h1><div id="metrics"></div></div>
+<div id="intro"><div class="introRow"><h1 id="prTitle"></h1><div class="reviewProgress" role="status"></div></div><div id="metrics"></div></div>
 <section id="modulePane" aria-label="Module dependencies" hidden>
 <nav id="moduleRail" aria-label="Repository modules"><div class="segment" id="moduleSides"></div><input id="moduleSearch" type="search" placeholder="Find a module…" aria-label="Find a module"><div id="moduleList"></div></nav>
 <section id="moduleDetail" aria-label="Selected module"></section></section>
@@ -161,7 +161,7 @@ aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <div class="diffTop"><h2>Code diff</h2><small id="diffRefs"></small><span class="spacer"></span>
 <button id="wrap" class="on">Wrap</button><button id="prevHunk" aria-label="Previous hunk">↑</button><small id="hunkCount"></small><button id="nextHunk" aria-label="Next hunk">↓</button><button id="closeDiff">Close ✕</button></div>
 <div class="diffBody"><nav id="fileList" aria-label="Changed source files"></nav><section class="diffRight"><select id="filePicker" aria-label="Source file"></select>
-<div class="diffPath"><div id="filename"></div><small id="diffTarget"></small></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
+<div class="diffPath"><div><div id="filename"></div><small id="diffTarget"></small></div><div id="diffReview"></div></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
 <script>
 const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
 const $=id=>document.getElementById(id),paper=$('paper'),canvas=$('viewport'),info=$('inspect');
@@ -169,6 +169,8 @@ const put=(p,tag,txt,cls='')=>{let el=document.createElement(tag);el.className=c
 const colors={added:'#dff6ed',edited:'#ffedd0',removed:'#ffe3e1',relinked:'#ede7ff',context:'#fff'};
 const edgeColors={added:'#58af91',edited:'#e59d33',removed:'#d37774',relinked:'#9171d8',entry:'#7199cd',context:'#b1c2d5'};
 let mode='map', side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
+const reviewIds=/*REVIEW_IDS*/;
+/*progress*/
 /*map*/
 /*diff*/
 /*review*/
