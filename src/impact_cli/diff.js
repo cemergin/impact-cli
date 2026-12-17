@@ -166,6 +166,7 @@ function showPatch(path,key) {
   $('filename').textContent = path;
   $('diffReview').replaceChildren();
   reviewCheckbox($('diffReview'),path,true);
+  promptButton($('diffReview'),()=>filePrompt(path));
   $('filePicker').value=path;
   const target = key && (report.after.nodes[key] || report.before.nodes[key]);
   const code = $('code');
@@ -199,7 +200,21 @@ function showPatch(path,key) {
   fileButtons.get(path).scrollIntoView({block:'nearest'});
 }
 
+function diffKey(e){
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,select,textarea,[contenteditable]'))return;
+  const k=e.key;
+  if(k==='j'||k==='n')jumpHunk(hunkIndex+1);
+  else if(k==='k'||k==='p')jumpHunk(hunkIndex-1);
+  else if(k==='['||k===']'){
+    const paths=[...fileButtons.keys()],i=paths.indexOf($('filePicker').value);
+    showPatch(paths[(i+(k==='['?-1:1)+paths.length)%paths.length]);
+  }else if(k==='w')$('wrap').click();
+  else if(k==='r')$('diffReview').querySelector('input')?.click();
+  else return;
+  e.preventDefault();
+}
 function initDiff() {
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
   $('diffCount').textContent=patches.size;
   $('openDiff').disabled=!patches.size;
   $('openDiff').title=patches.size?'Browse local source changes':'No changed source files to preview';

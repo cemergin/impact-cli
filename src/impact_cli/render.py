@@ -9,6 +9,7 @@ import re
 from urllib.parse import quote
 import resvg_py
 from .layout import layout
+from . import prompt
 
 COLORS = {
     "entry": ("#e4efff", "#85a9dd"),
@@ -462,7 +463,22 @@ def summary(data, charts, images=None):
         )
     from .github import defuse_mentions
 
-    return defuse_mentions("\n\n".join(lines) + "\n")
+    # Only metadata goes to GitHub. Leave room for managed-comment markers.
+    brief = prompt.overview(data)
+    if len(brief) > 5500:
+        brief = (
+            brief.split("## Architecture and gaps")[0][:4700]
+            + "\n… See the local report for remaining details."
+        )
+    block = (
+        "<details><summary>Ask an AI agent about this PR</summary>\n\n"
+        + prompt.fenced(brief, "markdown", 4)
+        + "\n\n</details>"
+    )
+    body = defuse_mentions("\n\n".join(lines))
+    if len(body) + len(block) < 64000:
+        body += "\n\n" + block
+    return body + "\n"
 
 
 def review_ids(data, trees):
@@ -497,11 +513,29 @@ def report_files(data, patches=None, *, trees=None):
         Path(__file__).with_name("walkthrough.css").read_text(encoding="utf8"),
     )
     tpl = tpl.replace("/*REVIEW_IDS*/", json.dumps(review_ids(data, trees)))
-    for asset in ("map", "diff", "review", "walkthrough", "structure", "progress"):
+    for asset in (
+        "map",
+        "diff",
+        "review",
+        "walkthrough",
+        "structure",
+        "progress",
+        "prompt",
+    ):
         tpl = tpl.replace(
             f"/*{asset}*/",
             Path(__file__).with_name(asset + ".js").read_text(encoding="utf8"),
         )
+    template = dict(
+        overview=prompt.overview(data),
+        intro=prompt.INTENTS["explain"],
+        guidance=prompt.GUIDANCE,
+        questions=prompt.QUESTIONS,
+    )
+    tpl = tpl.replace(
+        "/*PROMPT_TEMPLATE*/",
+        json.dumps(template).replace("<", r"\u003c").replace("/", r"\/"),
+    )
     maps = {key: layout(data[key]) for key in svgs}
     payload = json.dumps(
         [data, svgs, charts, maps, patches or {}], ensure_ascii=True

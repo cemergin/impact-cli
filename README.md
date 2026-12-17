@@ -44,7 +44,7 @@ impact query structure
 | --- | --- |
 | What did this method start or stop calling? | **Review** shows added and removed calls, an inline diff, and links to other changed methods. |
 | What else could run this code? | **Call map** traces paths back to callers and entry points. Hide levels to skip familiar layers. |
-| Does this cross a package boundary? | **Modules** shows resolved production calls between groups. Click a neighbor to follow it. |
+| Does this cross a package boundary? | **Modules** shows the dependency map. Select a call count to inspect the exact callers and callees. |
 | What changed outside a method? | **Files → Tree** keeps model fields, migrations, configuration, and other unmapped paths visible. |
 
 ![Module dependencies from the CLI benchmark to the main package and the new provenance subpackage](docs/images/modules.png)
@@ -101,6 +101,25 @@ Check **Reviewed** beside a file or above its diff to track your progress. One m
 Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Click **⋯ Show lines** between edits to expand the intervening code in place. Click **Collapse** to fold it again. The offline board reserves its 8 MB preview budget for edits first. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
 
 ![The full diff highlights Python syntax and links the changed replace method in cache.py](docs/images/diff.png)
+
+In **Code diff**, use **j/k** or **n/p** for the next or previous hunk, **[** and **]** for files, **w** to wrap lines, and **r** to toggle review status. Click outside the dialog to close it.
+
+Open **Modules** to inspect the selected revision. Click an edge count to review calls across a boundary. Choose a module for **Key changes** or **Files**. **Show test coverage** overlays resolved static calls from tests. A test caller does not prove that the test executed a particular branch. Docs and configuration stay in their own group, with file review marks and paths.
+
+### Copy a review prompt
+
+Use **Copy AI prompt** on a symbol, file, module or boundary. The overview button copies the comparison summary. Impact prepares Markdown locally and never sends it to an AI service. Review clipboard contents before sharing. Local symbol and file prompts can include source, limited to 120 and 160 diff lines respectively and 32,000 characters. GitHub comments include a collapsible, metadata-only prompt.
+
+~~~sh
+impact prompt
+impact prompt cli.py#run --mode review
+impact prompt src/impact_cli/cli.py --mode tests --copy
+impact prompt module:impact_cli
+impact prompt 'edge:impact_cli->impact_cli/provenance'
+impact prompt --report /path/to/impact.json
+~~~
+
+The CLI uses the last saved report. Supply an unambiguous symbol key or full path. Use `--side before` for a removed link. For local diff text, keep the matching board beside the report.
 
 Use **Show in map** for a larger graph around the selected symbol. The **Call map** keeps Before and After available for comparing individual revisions. Pan with the trackpad, zoom using Ctrl or Command with the wheel, or choose **Fit all**. Choose **Hide** above any level to collapse its cards into dots. The dots preserve intermediate calls during tracing. Select the level number to reopen it or **Show all levels** to restore the whole map. Before and After remember their own hidden levels while the board is open. Use **Trace path** to highlight shortest paths between two cards. Compact view and exports show a smaller projection.
 

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 import math
-from . import cache, check, github, history, pr_writer, query
+from . import cache, check, github, history, pr_writer, prompt, query
 from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
@@ -38,6 +38,7 @@ def arguments(argv):
     pr.add_argument("--hosting", choices=("auto", "branch", "attach"), default="auto")
     pr_writer.register(commands, pr)
     query.register(commands)
+    prompt.register(commands)
     check.register(commands)
     for name, desc in (
         ("ui", "Open a saved board"),
@@ -390,12 +391,16 @@ def analyze(args, repo, state, repeat=False):
 
 
 def run(args):
+    if args.mode == "prompt" and args.report is not None:
+        return prompt.run(args, None)
     repo = Path(
         git(args.repo, "rev-parse", "--show-toplevel").decode().strip()
     ).resolve()
     state = (
         Path(git(repo, "rev-parse", "--absolute-git-dir").decode().strip()) / "impact"
     )
+    if args.mode == "prompt":
+        return prompt.run(args, state)
     if args.mode in ("check", "doctor", "history", "blame"):
         return check.run(args, repo, state)
     if args.mode in ("query", "mcp", "install-agent"):

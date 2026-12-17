@@ -3,11 +3,19 @@ const oldSide=report.before, newSide=report.after;
 const keyOrder=(a,b)=>a<b?-1:a>b?1:0;
 const plural=(n,unit)=>n+' '+unit+(n===1?'':'s');
 const filename=path=>path.split('/').pop();
-const reviewNode=k=>newSide.nodes[k]||oldSide.nodes[k]||newSide.call_targets?.[k]||oldSide.call_targets?.[k];
+const reviewNode=k=>newSide.nodes[k]||oldSide.nodes[k]||newSide.call_targets?.[k]||oldSide.call_targets?.[k]||report.structure?.module_graph.after.site_nodes?.[k]||report.structure?.module_graph.before.site_nodes?.[k];
 const changeName={body:'Body edited',signature:'Signature edited','signature+body':'Signature & body',route:'Route edited',added:'Added',removed:'Removed',relinked:'Calls changed',moved:'Moved',renamed:'Renamed',edited:'Edited',context:'Unchanged'};
 const statusMark={added:'+',edited:'~',removed:'−',relinked:'↝',context:'·'};
 const method=k=>reviewNode(k)?.label||k.slice(k.lastIndexOf('#')+1);
 const changeOf=k=>report.changes[k]||'context';
+function moduleLabel(n){
+  const mod=n.structure_module||([':','.'].includes(n.module)?'':n.module);
+  return [mod,n.domain!==mod&&!mod?.endsWith('/'+n.domain)?n.domain:null].filter(Boolean).join(' / ');
+}
+function reachingModules(k){
+  const index=newSide.nodes[k]?proposed:original;
+  return [...new Set([...pathsTo(index,k).reaching.keys()].map(id=>index.s.nodes[id]?.structure_module).filter(Boolean))].sort(keyOrder);
+}
 function methodParts(k) {
   const n=reviewNode(k), text=method(k), index=text.lastIndexOf('.');
   return [index<0?filename(n?.path||k.split('#')[0]):text.slice(0,index),text.slice(index+1)];
@@ -69,7 +77,7 @@ function pathsTo(index,key) {
   });
   const tests=new Set();
   for(const k of next.keys())for(const t of index.s.test_callers[k]||[])tests.add(t);
-  return {paths,tests};
+  return {paths,tests,reaching:next};
 }
 function reviewPaths(key){
   const prior=pathsTo(original,key),current=pathsTo(proposed,key);
@@ -196,7 +204,8 @@ function selectFile(path){
   focusKey=null;focusFile=path;expanded.clear();filterChanges();collapseRail();renderStory();
 }
 function drawConnections(){
-  const root=$('modulePane').hidden?$('story'):$('moduleDetail');
+  if(!$('modulePane').hidden)return;
+  const root=$('story');
   const diagram=root.querySelector('.flow'),svg=diagram?.querySelector('svg');
   if(!svg||!diagram||$('walk').hidden)return;
   svg.replaceChildren();
@@ -269,7 +278,7 @@ function renderStory(){
       return;
     }
     const row=storyTop(filename(focusFile));
-    put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);
+    put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);promptButton(row,()=>filePrompt(focusFile));
 
     put(story,'p',focusFile,'filePath');
     const keys=[...priorities.keys()].filter(k=>reviewNode(k).path===focusFile);
@@ -285,7 +294,7 @@ function renderStory(){
     if(count)put(row,'span',(kind==='gained'?'+ ':'− ')+count+' '+label,'callCount '+kind);
   }
   put(row,'span','','spacer');
-  reviewCheckbox(row,n.path,true);
+  reviewCheckbox(row,n.path,true);promptButton(row,()=>symbolPrompt(focusKey));
   if(oldSide.nodes[focusKey]||newSide.nodes[focusKey])put(row,'button','Show in map ↗','textAction').onclick=()=>openMap(focusKey);
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
   for(const [target,middle] of via.slice(0,3)){
@@ -301,7 +310,7 @@ function renderStory(){
   svgEl(flow,'svg',{id:'connections',width:'100%',height:'100%','aria-hidden':true});
   addColumn(flow,ins,'incoming');focusCard(flow,focusKey,n);addColumn(flow,outs,'outgoing');
   const caption=put(story,'div','','flowCaption');
-  const domain=n.module===':'||n.module==='.'?n.domain:n.module+' / '+n.domain;
+  const domain=moduleLabel(n);
   const file=put(caption,'span',domain+' / '+filename(n.path));file.title=n.path;
   if(!report.changes[focusKey])put(caption,'span','Context · only connections in this review are shown');
   else if(n.unresolved)put(caption,'button',plural(n.unresolved,'unresolved call')+' ↗','textAction').onclick=()=>openMap(focusKey);
@@ -374,7 +383,7 @@ function evidenceTabs(node,reach){
     }
     if(label==='Review notes'){
       const d=report.change_details?.[focusKey];
-      if(d)put(panel,'p','Risk '+d.risk+'/100 · '+(d.contract_changed?'Contract changed':'No contract change detected')+' · '+d.modules_reaching.map(m=>m===':'||m==='.'?'root module':m).join(', '),'note');
+      if(d)put(panel,'p','Risk '+d.risk+'/100 · '+(d.contract_changed?'Contract changed':'No contract change detected')+' · '+reachingModules(focusKey).join(', '),'note');
       if(d?.moved_from)put(panel,'p','Previously '+d.moved_from,'note');
       const warnings=(report.boundary_violations||[]).length+(report.new_cycles||[]).length;
       if(warnings)put(panel,'button',plural(warnings,'architecture warning')+' · Open map','textAction').onclick=()=>openMap();
@@ -424,6 +433,7 @@ function collapseRail(){toggleRail(false)}
 function initWalkthrough(){
   $('railToggle').onclick=()=>toggleRail(!$('rail').classList.contains('browsing'));
   fillIntro();
+  promptButton($('metrics'),()=>promptTemplate.overview,report.pr_number?'Copy PR prompt':'Copy overview prompt');
   for(const [name,keys] of Object.entries(groups)){
     const b=put($('railTabs'),'button',name);b.dataset.name=name;
     put(b,'span',String(keys.length));b.onclick=()=>setCategory(name);

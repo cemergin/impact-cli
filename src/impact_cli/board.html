@@ -4,13 +4,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Change impact</title>
 <style>
-*{box-sizing:border-box}body{font:14px system-ui;color:#21364a;background:white;margin:0;display:flex;flex-direction:column;height:100dvh}
-header,footer,.row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}header,footer{padding:13px 20px;border-bottom:1px solid #d6dee6}
+*{box-sizing:border-box}body{background:white;margin:0;display:flex;flex-direction:column;height:100dvh}
+header,footer,.row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}footer{padding:13px 20px;border-bottom:1px solid #d6dee6}
 h1{font-size:19px;letter-spacing:-.6px;margin:0 16px 0 0}h2{font-size:17px;letter-spacing:-.3px;margin:0 0 6px}h3{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#566b80;margin:20px 0 8px}
 button,input,select{font:inherit;font-size:13px;color:inherit;background:white;padding:8px 11px;border:1px solid #d7e0ea;border-radius:8px}
 button{cursor:pointer}button:hover,button.on{background:#e4efff;border-color:#93b6e8}button.on{font-weight:600}
-.spacer{flex:1}main{display:flex;min-height:0;flex:1}aside{width:324px;overflow:auto;border-left:1px solid #d6dee6;padding:17px;overflow-wrap:anywhere}
-small,.muted,footer{color:#596f83;font-size:12px;line-height:1.5}#viewport{overflow:hidden;flex:1;position:relative;cursor:grab;background:radial-gradient(#cfd8e0 1px,transparent 1px) 0 0/18px 18px #f7f9fb;touch-action:none;min-width:0}
+.spacer{flex:1}main{display:flex;min-height:0;flex:1}aside{width:310px;overflow:auto;border-left:1px solid #d6dee6;padding:17px;overflow-wrap:anywhere}
+small,.muted,footer{color:#596f83;font-size:12px;line-height:1.5}#viewport{overflow:hidden;flex:1;position:relative;cursor:grab;touch-action:none;min-width:0}
 #paper{position:absolute;transform-origin:0 0;user-select:none}g[data-id]{cursor:pointer}g[data-id]:hover rect,g.focus rect{stroke:#254976;stroke-width:3}
 #list button{display:block;text-align:left;width:100%;margin:6px 0;padding:9px;font-weight:550;overflow-wrap:anywhere}
 #list small{display:block;font-weight:400}#search{width:100%;margin:7px 0}footer{border-top:1px solid #d6dee6;justify-content:space-between}
@@ -22,8 +22,8 @@ small,.muted,footer{color:#596f83;font-size:12px;line-height:1.5}#viewport{overf
 
 :root{--blue:#215b9f;--line:#d9e2eb;--ink:#1b3148}
 [hidden],#mini[hidden]{display:none!important}
-body{color:var(--ink)}
-header{gap:12px;padding:12px 18px;box-shadow:0 1px 5px #152e4210;z-index:2}
+
+header{z-index:2}
 header h1{display:flex;align-items:center;gap:8px;letter-spacing:-.65px}
 .logo{width:26px;height:26px;background:#254b78;border-radius:8px;padding:4px}
 .segment{display:flex;padding:3px;gap:3px;background:#eef2f6;border-radius:9px}
@@ -34,7 +34,7 @@ button:disabled{cursor:default;opacity:.5}
 #openDiff:hover,.primary:hover{background:#123c6b}
 #diffCount{background:#ffffff26;border-radius:4px;padding:1px 5px;margin-left:4px}
 #refs{font:11px ui-monospace,monospace}
-aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
+aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 #viewport{background:radial-gradient(#cad6e2 .85px,transparent 1px) 0 0/19px 19px #f6f8fb}
 #paper .card{width:248px;height:104px;position:absolute;border:1px solid var(--accent);border-radius:11px;box-shadow:0 3px 5px #263e5510;background:var(--bg);overflow:hidden}
 .card{--accent:#adbdce;--bg:white;--tone:#51677c}
@@ -158,10 +158,11 @@ aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <footer hidden><span id="status"></span><div class="row"><span class="muted">Compact exports</span><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></div>
 <div class="row"><button id="minus" aria-label="Zoom out">−</button><small id="scale"></small><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit all</button><button id="read">Read</button></div></footer>
 <dialog id="diff" aria-label="Code diff">
-<div class="diffTop"><h2>Code diff</h2><small id="diffRefs"></small><span class="spacer"></span>
+<div class="diffTop"><h2>Code diff</h2><small id="diffRefs"></small><small class="keyHint">j/k hunks · [ ] files · w wrap · r reviewed</small><span class="spacer"></span>
 <button id="wrap" class="on">Wrap</button><button id="prevHunk" aria-label="Previous hunk">↑</button><small id="hunkCount"></small><button id="nextHunk" aria-label="Next hunk">↓</button><button id="closeDiff">Close ✕</button></div>
 <div class="diffBody"><nav id="fileList" aria-label="Changed source files"></nav><section class="diffRight"><select id="filePicker" aria-label="Source file"></select>
 <div class="diffPath"><div><div id="filename"></div><small id="diffTarget"></small></div><div id="diffReview"></div></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
+<dialog id="manualPrompt" aria-label="Copy AI prompt"><p>Press ⌘C / Ctrl+C to copy</p><textarea readonly aria-label="Markdown prompt"></textarea><form method="dialog"><button>Close</button></form></dialog>
 <script>
 const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
 const $=id=>document.getElementById(id),paper=$('paper'),canvas=$('viewport'),info=$('inspect');
@@ -171,6 +172,7 @@ const edgeColors={added:'#58af91',edited:'#e59d33',removed:'#d37774',relinked:'#
 let mode='map', side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
 const reviewIds=/*REVIEW_IDS*/;
 /*progress*/
+/*prompt*/
 /*map*/
 /*diff*/
 /*review*/
@@ -252,14 +254,14 @@ function explore(k){
  if(mode==='map'&&!cards.has(k))mode='neighbors';
  if(mode==='map')trace(k);
  else {paper.replaceChildren();mini.hidden=true;$('mapCount').hidden=levelBar.hidden=$('restoreLevels').hidden=true;$('home').classList.remove('on');$('compact').classList.remove('on')}
- put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+(n.structure_module||n.module)+' · '+n.domain);
+ put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+moduleLabel(n));
  for(let e of graph.entries.filter(e=>e.path[0]===k))put(info,'p',e.name);
  const d=report.change_details?.[k];
  if(d){
    const panel=put(info,'details','');
    put(panel,'summary','Structural diff · '+d.change_kind);
    if(d.moved_from)put(panel,'p','From '+d.moved_from,'muted');
-   put(panel,'p',(d.contract_changed?'Contract changed':'No detected contract change')+' · '+d.entries_reaching+' bindings · '+d.modules_reaching.length+' modules','muted');
+   put(panel,'p',(d.contract_changed?'Contract changed':'No detected contract change')+' · '+d.entries_reaching+' bindings · '+reachingModules(k).length+' modules','muted');
    for(const other of ['before','after']){
      const v=report[other].nodes[k];
      if(v)put(panel,'p',other+' · '+v.path+' · L'+v.line+'–'+v.last,'muted');
@@ -269,6 +271,7 @@ function explore(k){
  const group=(a,i)=>[...new Set(a.map(e=>e[i]))];
  const left=group(incoming,0),right=group(out,1);
  put(info,'p',left.length+' callers · '+right.length+' callees in this slice. '+n.unresolved+' unmatched or external calls.','muted');
+ promptButton(info,()=>symbolPrompt(k,side));
  if(patches.has(n.path))put(info,'button',n.change==='context'?'File diff':'View diff','primary').onclick=()=>showPatch(n.path,k);
  if(mode==='map')put(info,'button','Neighbors').onclick=()=>{mode='neighbors';explore(k)};
  put(info,'button',mode==='map'?'Clear':'Call map').onclick=()=>{mode='map';show(side)};
@@ -316,10 +319,11 @@ $('image').onclick=()=>{const a=document.createElement('a');a.download=a.href=si
 canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id],#mini'))return;drag=[e.clientX-x,e.clientY-y];canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];transform()}};
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
-canvas.onwheel=e=>{e.preventDefault();if(mode==='map'&&!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
-window.onresize=()=>{if($('walk').hidden)readMap();else drawConnections()};
+canvas.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
+window.onresize=()=>{if($('walk').hidden){updateLevels();updateMini()}else drawConnections()};
 window.onkeydown=e=>{
- if(dialog.open)return;
+ if($('manualPrompt').open)return;
+ if(dialog.open){diffKey(e);return}
  if(!$('walk').hidden){
    if(!$('modulePane').hidden){if(e.key==='Escape')setWalk(true);return}
    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'){e.preventDefault();toggleRail(true);$('findChange').focus()}
