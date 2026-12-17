@@ -15,14 +15,44 @@ def literal(node):
     return (
         node.value
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
-        else ""
+        else None
     )
+
+
+def bind(unit, stmt, owner="", fn=None):
+    """Record simple, explicitly typed variables and direct constructor assignments."""
+    if isinstance(stmt, ast.AnnAssign):
+        targets = [stmt.target]
+        cls = dotted(stmt.annotation) or literal(stmt.annotation)
+    elif isinstance(stmt, ast.Assign):
+        targets = stmt.targets
+        cls = None
+    else:
+        return
+    if not cls and isinstance(stmt.value, ast.Call):
+        cls = dotted(stmt.value.func)
+    if not cls and fn and isinstance(stmt.value, ast.Name):
+        cls = fn.types.get(stmt.value.id)
+    if not cls:
+        return
+    for target in targets:
+        key = dotted(target)
+        if key.startswith(("self.", "cls.")) and owner:
+            unit.types[owner, key.split(".", 1)[1]] = cls
+        elif isinstance(target, ast.Name):
+            if fn:
+                fn.types[key] = cls
+            else:
+                unit.types[owner, key] = cls
 
 
 def parse_python(unit, data):
     tree = ast.parse(data)
     unit.package = (
-        unit.path.removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+        unit.path.removeprefix("src/")
+        .removesuffix(".py")
+        .replace("/", ".")
+        .removesuffix(".__init__")
     )
     prefixes = {}
     for n in tree.body:
@@ -34,17 +64,22 @@ def parse_python(unit, data):
                 )
         if isinstance(n, ast.Import):
             for a in n.names:
-                unit.imports[a.asname or a.name.split(".")[0]] = (
-                    a.name if a.asname else a.name.split(".")[0],
+                unit.imports[a.asname or a.name] = (
+                    a.name,
                     "*",
                 )
-        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
+        if isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, ast.Call):
             for kw in n.value.keywords:
                 if kw.arg in ("prefix", "url_prefix"):
-                    prefixes[dotted(n.targets[0])] = literal(kw.value)
+                    prefixes[
+                        dotted(
+                            n.target if isinstance(n, ast.AnnAssign) else n.targets[0]
+                        )
+                    ] = literal(kw.value)
 
     def visit(body, owner=""):
         for n in body:
+            bind(unit, n, owner)
             if isinstance(n, ast.ClassDef):
                 visit(n.body, n.name)
                 continue
@@ -52,6 +87,17 @@ def parse_python(unit, data):
                 continue
             start = min([n.lineno] + [d.lineno for d in n.decorator_list])
             f = unit.add(owner, n.name, start, n.end_lineno, ast.dump(n).encode())
+            signature = (
+                type(n).__name__,
+                ast.dump(n.args),
+                ast.dump(n.returns) if n.returns else "",
+                [ast.dump(d) for d in n.decorator_list],
+            )
+            f.fingerprint(
+                repr(signature).encode(),
+                repr([ast.dump(stmt) for stmt in n.body]).encode(),
+                sum(1 for stmt in n.body for _ in ast.walk(stmt)),
+            )
             for a in n.args.args + n.args.kwonlyargs + n.args.posonlyargs:
                 f.types[a.arg] = dotted(a.annotation)
             for d in n.decorator_list:
@@ -62,7 +108,7 @@ def parse_python(unit, data):
                     literal(d.args[0])
                     if d.args
                     else next(
-                        (literal(k.value) for k in d.keywords if k.arg == "path"), ""
+                        (literal(k.value) for k in d.keywords if k.arg == "path"), None
                     )
                 )
                 if (
@@ -78,7 +124,8 @@ def parse_python(unit, data):
                         "head",
                         "options",
                     )
-                    and path
+                    and path is not None
+                    and prefixes.get(obj, "") is not None
                 ):
                     verbs = [verb] if verb not in ("route", "api_route") else ["get"]
                     for kw in d.keywords:
@@ -94,24 +141,9 @@ def parse_python(unit, data):
                         )
             for stmt in n.body:
                 for c in ast.walk(stmt):
-                    if isinstance(c, ast.Assign) and isinstance(c.value, ast.Call):
-                        init = dotted(c.value.func)
-                        for target in c.targets:
-                            key = dotted(target)
-                            if key.startswith("self."):
-                                unit.types[owner, key[5:]] = f.types.get(
-                                    init, init
-                                ) or f.types.get(dotted(c.value), "")
-                            elif key and init:
-                                f.types[key] = init
-                    if isinstance(c, ast.Assign) and isinstance(c.value, ast.Name):
-                        for target in c.targets:
-                            key = dotted(target)
-                            if key.startswith("self.") and c.value.id in f.types:
-                                unit.types[owner, key[5:]] = f.types[c.value.id]
+                    bind(unit, c, owner, f)
                     if isinstance(c, ast.Call):
                         target = dotted(c.func)
-                        if target:
-                            f.calls.append((target, c.lineno))
+                        f.calls.append((target, c.lineno))
 
     visit(tree.body)

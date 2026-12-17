@@ -10,6 +10,8 @@ uv run --frozen impact --version
 uv run --frozen python -m unittest discover -s tests -v
 uv run --frozen ruff check src tests
 uv run --frozen ruff format --check src tests
+uv run --frozen --all-extras python -m unittest discover -s tests -v
+uv run --frozen python tests/self_host.py
 uv build
 ```
 

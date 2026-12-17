@@ -19,57 +19,227 @@ small,.muted,footer{color:#596f83;font-size:12px;line-height:1.5}#viewport{overf
 .neighbor strong{font-size:15px;line-height:1.28;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .neighbor:hover{outline:2px solid #3d6496}#paper .anchor{outline:3px solid #315280}
 @media(max-width:760px){main{flex-direction:column}aside{width:100%;max-height:37%;border-top:1px solid #d6dee6}header,footer{padding:8px 10px}header{gap:5px}h1{font-size:16px}button{padding:6px}footer .muted{display:none}}
+
+:root{--blue:#215b9f;--line:#d9e2eb;--ink:#1b3148}
+[hidden],#mini[hidden]{display:none!important}
+body{color:var(--ink)}
+header{gap:12px;padding:12px 18px;box-shadow:0 1px 5px #152e4210;z-index:2}
+header h1{display:flex;align-items:center;gap:8px;letter-spacing:-.65px}
+.logo{width:26px;height:26px;background:#254b78;border-radius:8px;padding:4px}
+.segment{display:flex;padding:3px;gap:3px;background:#eef2f6;border-radius:9px}
+.segment button{background:none;border:1px solid transparent;border-radius:6px;padding:6px 10px}
+.segment button.on{background:white;box-shadow:0 1px 4px #163c6120;color:#174c88;border-color:#d9e2eb}
+button:disabled{cursor:default;opacity:.5}
+#openDiff,.primary{background:#204f81;border-color:#204f81;color:white;font-weight:600}
+#openDiff:hover,.primary:hover{background:#123c6b}
+#diffCount{background:#ffffff26;border-radius:4px;padding:1px 5px;margin-left:4px}
+#refs{font:11px ui-monospace,monospace}
+aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
+#viewport{background:radial-gradient(#cad6e2 .85px,transparent 1px) 0 0/19px 19px #f6f8fb}
+#paper .card{width:248px;height:104px;position:absolute;border:1px solid var(--accent);border-radius:11px;box-shadow:0 3px 5px #263e5510;background:var(--bg);overflow:hidden}
+.card{--accent:#adbdce;--bg:white;--tone:#51677c}
+.card.entry{--accent:#7da2d5;--bg:#e6efff;--tone:#20538e}
+.card.added{--accent:#56aa88;--bg:#e3f7ed;--tone:#12654c}
+.card.removed{--accent:#d27776;--bg:#ffebeb;--tone:#a33536}
+.card.edited{--accent:#dc9d40;--bg:#fff1d9;--tone:#8b500c}
+.card.relinked{--accent:#9b88d5;--bg:#efeaff;--tone:#553a99}
+.card .pick{width:100%;height:100%;padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left;border:0;background:transparent}
+.card:hover,.card.chosen,.card:focus-within{outline:3px solid #3970b3;outline-offset:2px}
+.cardMeta,.cardFoot{display:flex;align-items:center;gap:7px;font-size:11px;color:#506579}
+.card .kind{font-size:10px;font-weight:750;color:var(--tone);text-transform:uppercase;letter-spacing:.7px}
+.card .owner,.card .cardFoot{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.card .cardFoot{display:block;margin-top:auto;font-size:11px}
+.card:has(.cardDiff) .cardFoot{padding-right:49px}
+.card strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.28;letter-spacing:-.25px;overflow-wrap:anywhere}
+.card .cardDiff{position:absolute;right:8px;bottom:6px;background:#ffffffae;border-color:var(--accent);color:var(--tone);font-size:11px;font-weight:650;border-radius:5px;padding:2px 6px}
+.card .cardDiff:hover{background:#fff}
+#paper .dim{opacity:.19}
+.wire{stroke:#839bb4;stroke-width:1.9;fill:none}
+.changedWire{stroke:#bd7219;stroke-width:2.8}
+.feedback{stroke-dasharray:6 5}
+.wire.lit{stroke:#205fba;stroke-width:3}
+.level{position:absolute;top:19px;font:600 12px ui-monospace,monospace;letter-spacing:1px;color:#607489}
+#mini{position:absolute;bottom:14px;left:14px;width:190px;height:88px;border:1px solid #c8d4e2;box-shadow:0 3px 15px #203f5e18;background:#fffffff5;border-radius:9px;cursor:crosshair;padding:5px;touch-action:none}
+#mapCount{position:absolute;left:14px;top:12px;background:#fffffff5;border:1px solid var(--line);padding:6px 10px;border-radius:7px;font:600 12px system-ui;color:#455e77;pointer-events:none}
+#list button{background:#fff;padding:8px 10px;border-radius:7px}
+#list button:hover{background:#f3f7fb}
+#inspect h2{overflow-wrap:anywhere}
+#inspect details{padding:7px 0;border-top:1px solid #e6edf4}
+#inspect summary{font-size:13px;cursor:pointer;font-weight:550;color:#385775}
+#inspect button{margin:3px 4px 9px 0}
+#inspect .muted{line-height:1.6}
+#diff{width:min(1510px,96vw);height:92dvh;max-width:none;max-height:none;border:none;padding:0;color:var(--ink);border-radius:14px;box-shadow:0 20px 70px #0a20382e}
+#diff[open]{display:flex;flex-direction:column}
+#diff::backdrop{background:#11283f88}
+.diffTop{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--line);padding:14px 18px}
+.diffBody{display:flex;flex:1;min-height:0}
+#fileList{width:285px;overflow:auto;flex-shrink:0;border-right:1px solid var(--line);padding:12px;background:#f7f9fb}
+.fileItem{display:block;text-align:left;margin-bottom:5px;background:transparent;width:100%;overflow-wrap:anywhere;border:1px solid transparent;padding:11px}
+.fileItem small{display:block;margin-top:4px;font-weight:400}
+.fileItem strong{margin-right:5px}
+.plusCount,.minusCount{margin-left:5px;font:600 11px ui-monospace,monospace}
+.plusCount{color:#087148}.minusCount{color:#aa3242}
+.diffRight{flex:1;display:flex;flex-direction:column;min-width:0}
+.diffPath{padding:13px 18px;overflow-wrap:anywhere;box-shadow:0 2px 4px #1f3f5a12}
+#filename{font:600 13px ui-monospace,monospace}
+#diffTarget{margin-top:4px;display:block}
+#code{flex:1;overflow:auto;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;color:#223348;tab-size:4}
+.codeRow{display:grid;grid-template-columns:58px 58px 30px auto;min-width:100%;width:max-content;white-space:pre;padding-right:15px}
+.wrap .codeRow{width:100%;white-space:pre-wrap;overflow-wrap:anywhere}.wrap .source{min-width:0}
+.gutter,.sign{color:#718196;text-align:right;padding-right:10px;user-select:none}
+.inserted{background:#e1f8eb}.deleted{background:#ffe7e7}
+.inserted .sign{color:#097452}.deleted .sign{color:#b72c40}
+.hunk,.noNewline{background:#e9f1fb;color:#395e86;padding:5px 17px}
+.inSymbol{box-shadow:inset 4px 0 #255eb5}
+.notice{padding:20px}
+#filePicker{display:none}
+@media(max-width:1100px){#refs{display:none}header{gap:6px}aside{width:275px}}
+@media(max-width:760px){#fileList,#mini,header .spacer,#refs{display:none}#filePicker{display:block;margin:8px;max-width:94%}aside{width:100%}#diffRefs{display:none}.diffTop{flex-wrap:wrap;padding:9px;gap:4px}.diffTop h2{margin-right:auto}header h1{font-size:15px;margin:0}.logo{display:none}.segment button{padding:5px 7px}.codeRow{grid-template-columns:36px 36px 20px auto}#code{font-size:12px}.diffPath{padding:7px 12px}#save,#image{display:none}#mapCount{font-size:10px}}
+#filters{display:flex;gap:5px;flex-wrap:wrap;padding:4px 0}#filters select,#resetFilters{border-radius:16px;max-width:100%;font-size:12px;padding:5px 7px}#filters .active{background:#e4efff;color:#164f89}
+#paper .filtered{opacity:.09}#paper .filtered:hover,#paper .filtered.chosen{opacity:1}
+.reviewLink{display:block;width:100%;border:0;border-radius:5px;text-align:left;font-size:12px;padding:5px 3px;color:#21568d;overflow-wrap:anywhere}
+.reviewLink small{display:block;font-size:11px;color:#52687d}
+#inspect code{display:block;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}
+#inspect a{display:inline-block;padding:7px;color:#21568d}
 </style>
-<header><h1>Change impact</h1><button id="before">Before</button><button id="after">After</button><button id="home">Overview</button><span class="spacer"></span><small id="refs"></small><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></header>
-<main><div id="viewport"><div id="paper"></div></div><aside>
-<div id="inspect"></div><h3>Explore symbols</h3><input id="search" placeholder="Search a method, file or route" aria-label="Search symbols">
-<div id="list"></div></aside></main>
-<footer><span id="status"></span><span class="muted">Static candidates · Select any node to explore calls · Drag to pan</span><div class="row"><button id="minus">−</button><small id="scale"></small><button id="plus">+</button><button id="fit">Fit</button></div></footer>
+<header><h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6H12V18H19 M12 6H19" fill="none" stroke="white" stroke-width="1.8"/><g fill="white"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="19" cy="18" r="3"/></g></svg>Change impact</h1>
+<div class="segment"><button id="before">Before</button><button id="after">After</button></div>
+<div class="segment"><button id="home">Call map</button><button id="compact">Compact</button></div>
+<button id="trace" title="Pick two cards to trace shortest call paths">Trace path</button>
+<span class="spacer"></span><small id="refs"></small>
+<button id="openDiff">Code diff <span id="diffCount"></span></button>
+</header>
+<main><div id="viewport"><div id="paper"></div><svg id="mini" aria-label="Map navigator"></svg><span id="mapCount"></span></div>
+<aside><div id="inspect"></div><h3>Explore symbols</h3><input id="search" placeholder="Search a method, file or route" aria-label="Search symbols">
+<div id="filters"></div><div class="row"><small id="matchCount"></small><button id="resetFilters">Reset</button></div><div id="list"></div></aside></main>
+<footer><span id="status"></span><div class="row"><span class="muted">Compact exports</span><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></div>
+<div class="row"><button id="minus" aria-label="Zoom out">−</button><small id="scale"></small><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit all</button><button id="read">Read</button></div></footer>
+<dialog id="diff" aria-label="Code diff">
+<div class="diffTop"><h2>Code diff</h2><small id="diffRefs"></small><span class="spacer"></span>
+<button id="wrap" class="on">Wrap</button><button id="prevHunk" aria-label="Previous hunk">↑</button><small id="hunkCount"></small><button id="nextHunk" aria-label="Next hunk">↓</button><button id="closeDiff">Close ✕</button></div>
+<div class="diffBody"><nav id="fileList" aria-label="Changed source files"></nav><section class="diffRight"><select id="filePicker" aria-label="Source file"></select>
+<div class="diffPath"><div id="filename"></div><small id="diffTarget"></small></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
 <script>
-const [report,svgs,charts]=/*PAYLOAD*/;
+const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
 const $=id=>document.getElementById(id),paper=$('paper'),canvas=$('viewport'),info=$('inspect');
 const put=(p,tag,txt,cls='')=>{let el=document.createElement(tag);el.className=cls;el.textContent=txt;p.append(el);return el};
 const colors={added:'#dff6ed',edited:'#ffedd0',removed:'#ffe3e1',relinked:'#ede7ff',context:'#fff'};
-let side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
-function transform(){paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
+const edgeColors={added:'#58af91',edited:'#e59d33',removed:'#d37774',relinked:'#9171d8',entry:'#7199cd',context:'#b1c2d5'};
+let mode='map', side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
+/*map*/
+/*diff*/
+/*review*/
+function transform(){updateMini();paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
 function fit(){zoom=Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h);x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
 function scale(f,a=canvas.clientWidth/2,b=canvas.clientHeight/2){let n=Math.min(3,Math.max(.05,zoom*f));x=a-(a-x)*n/zoom;y=b-(b-y)*n/zoom;zoom=n;transform()}
+function testList(parent,keys){
+ if(!keys.length)return;
+ const section=put(parent,'details','');put(section,'summary','Candidate test callers · '+keys.length);
+ const files=new Map();
+ for(const key of keys){
+  const test=graph.test_nodes?.[key]||graph.nodes[key];
+  const path=test?.path||key.slice(0,key.lastIndexOf('#'));
+  if(!files.has(path))files.set(path,[]);
+  files.get(path).push(key);
+ }
+ for(const [path,items] of files){
+  const group=put(section,'details','');
+  const label=put(group,'summary',path.split('/').pop()+' · '+items.length);
+  label.title=path;
+  for(const key of items)put(group,'button',graph.test_nodes?.[key]?.label||key,'reviewLink').onclick=()=>inspectTest(key);
+ }
+}
 function overview(key){
- selected=null;side=key;graph=report[key];paper.innerHTML=svgs[key];info.replaceChildren();
+ selected=null;side=key;graph=report[key];info.replaceChildren();
+ resetTrace();
+ $('home').classList.toggle('on',mode==='map');$('compact').classList.toggle('on',mode==='compact');
+ mini.hidden=true;$('mapCount').hidden=mode!=='map';
+ if(mode==='compact')paper.innerHTML=svgs[key];
  for(let name of ['before','after'])$(name).classList.toggle('on',side===name);
+ if(mode==='compact'){
  const box=paper.firstElementChild.viewBox.baseVal;w=box.width;h=box.height;
  for(let g of paper.querySelectorAll('g[data-id]'))g.onclick=()=>explore(g.dataset.id);
+ }
  put(info,'h2',key==='before'?'Baseline':'Proposed changes');
  put(info,'div',Object.values(graph.nodes).filter(n=>!n.depth).length+' changed symbols · '+graph.entries.length+' entry bindings');
- put(info,'p','Each route shows one shortest path to a change. An arrow can include conditional calls. Select a card to inspect its callers and dependencies.','muted');
+ put(info,'p',mode==='map'?'Hover to follow calls. Drag or scroll to pan. Amber lines link changes. Dashed lines loop back. Tests are listed separately.':'One shortest path per entry. Dashed lines compress intermediate calls.','muted');
  if(graph.frontier)put(info,'p',graph.frontier+' callers beyond the depth limit.');
+ reviewSummary();testList(info,graph.tests);if(side==="after")commands(info);
  const detail=put(info,'details','');put(detail,'summary','Analysis limits');
  put(detail,'p',graph.unresolved+' unmatched or external calls in this view. '+graph.tests.length+' candidate test callers.','muted');
+ for(const [kind,count] of Object.entries(graph.gap_counts))put(detail,'div',kind.replaceAll('_',' ')+' · '+count,'muted');
  for(const [label,paths] of [['Unmapped files',report.unmapped],['Parse issues',graph.parse_issues]]){
   put(detail,'h3',label+' · '+paths.length);for(const path of paths.slice(0,30))put(detail,'p',path,'muted')
  }
  $('status').textContent=report.indexed_files+' files indexed · '+graph.parse_issues.length+' parse issues · '+report.unmapped.length+' unmapped changes';
- $('search').value='';list();fit()
+ $('search').value='';if(mode==='map')drawMap();else fit();list();info.parentElement.scrollTop=0
 }
 function list(){
  let q=$('search').value.toLowerCase(),l=$('list');l.replaceChildren();
- const matches=Object.entries(graph.nodes).filter(([k,n])=>(k+' '+(routes.get(k)||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].depth-b[1].depth||a[1].test-b[1].test||a[0].localeCompare(b[0],'en'));
- for(const [k,n] of matches.slice(0,200)){const b=put(l,'button',n.label);put(b,'small',n.change+' · '+n.domain+' · L'+n.line);b.style.borderLeft='5px solid '+(n.depth?'#b6cadc':({added:'#64b798',edited:'#df9d40',removed:'#c87572',relinked:'#9884d6'})[n.change]);b.onclick=()=>explore(k)}
+ const matches=Object.entries(graph.nodes).filter(([k,n])=>matchesFilter(k,n)&&(k+' '+(routes.get(k)||'')).toLowerCase().includes(q)).sort((a,b)=>a[1].depth-b[1].depth||a[1].test-b[1].test||a[0].localeCompare(b[0],'en'));
+ showFilter(matches);
+ for(const [k,n] of matches.slice(0,200)){const b=put(l,'button',n.label);put(b,'small',n.change+' · '+n.domain+' · L'+n.line);b.style.borderLeft='5px solid '+(n.depth?'#b6cadc':({added:'#64b798',edited:'#df9d40',removed:'#c87572',relinked:'#9884d6'})[n.change]);b.onclick=()=>{if(mode==='map'&&cards.has(k)){locate(k);pick(k)}else explore(k)}}
  if(matches.length>200)put(l,'small','Showing 200 of '+matches.length+' · refine the search')
 }
 let routes;
-function show(key){routes=new Map(report[key].entries.map(e=>[e.path[0],e.name]));overview(key)}
+function show(key,retain=false){
+ const previous=selected;
+ if(mode==='neighbors'&&(!previous||!report[key].nodes[previous]))mode='map';
+ routes=new Map();
+ for(const e of report[key].entries){
+  const id=e.path[0];routes.set(id,[...(routes.get(id)||[]),e.name])
+ }
+ overview(key);
+ if(retain && previous && graph.nodes[previous]){
+   if(mode==='map'&&cards.has(previous))locate(previous);
+   explore(previous)
+ }else if(retain && previous){
+   const n=report[key==='after'?'before':'after'].nodes[previous];
+   put(info,'p',n.label+(n.change==='removed'?' was removed.':n.change==='added'?' was added in After.':' is outside this slice.'),'tag')
+ }
+}
 function explore(k){
- selected=k;paper.replaceChildren();info.replaceChildren();const n=graph.nodes[k];
- put(info,'div',n.change+' · '+n.language,'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+n.module+' · '+n.domain);
+ selected=k;info.replaceChildren();const n=graph.nodes[k];
+ if(mode==='map'&&!cards.has(k))mode='neighbors';
+ if(mode==='map')trace(k);
+ else {paper.replaceChildren();mini.hidden=true;$('mapCount').hidden=true;$('home').classList.remove('on');$('compact').classList.remove('on')}
+ put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+n.module+' · '+n.domain);
  for(let e of graph.entries.filter(e=>e.path[0]===k))put(info,'p',e.name);
+ const d=report.change_details?.[k];
+ if(d){
+   const panel=put(info,'details','');
+   put(panel,'summary','Structural diff · '+d.change_kind);
+   if(d.moved_from)put(panel,'p','From '+d.moved_from,'muted');
+   put(panel,'p',(d.contract_changed?'Contract changed':'No detected contract change')+' · '+d.entries_reaching+' bindings · '+d.modules_reaching.length+' modules','muted');
+   for(const other of ['before','after']){
+     const v=report[other].nodes[k];
+     if(v)put(panel,'p',other+' · '+v.path+' · L'+v.line+'–'+v.last,'muted');
+   }
+ }
  const incoming=graph.edges.filter(e=>e[1]===k),out=graph.edges.filter(e=>e[0]===k);
  const group=(a,i)=>[...new Set(a.map(e=>e[i]))];
  const left=group(incoming,0),right=group(out,1);
  put(info,'p',left.length+' callers · '+right.length+' callees in this slice. '+n.unresolved+' unmatched or external calls.','muted');
- put(info,'button','← Overview').onclick=()=>show(side);
+ if(patches.has(n.path))put(info,'button',n.change==='context'?'File diff':'View diff','primary').onclick=()=>showPatch(n.path,k);
+ if(mode==='map')put(info,'button','Neighbors').onclick=()=>{mode='neighbors';explore(k)};
+ put(info,'button',mode==='map'?'Clear':'Call map').onclick=()=>{mode='map';show(side)};
+ const delta=report.call_deltas[k];
+ if(delta){
+  for(const [kind,title] of [['added','Gained calls'],['removed','Lost calls']]){
+   if(!delta[kind].length)continue;
+   put(info,'h3',title);
+   for(const [id,via] of delta[kind])put(info,'p',id.replace('#',' · ')+' · '+via,'muted')
+  }
+ }
+ testList(info,graph.test_callers[k]||[]);
+ if(n.gaps.length){
+  const gaps=put(info,'details','');put(gaps,'summary','Unresolved calls · '+n.gaps.length);
+  for(const [kind,line,target] of n.gaps){put(gaps,'p',kind.replaceAll('_',' ')+' · '+target+' · L'+line,'muted');for(const item of n.ambiguous_candidates?.[line+':'+target]||[])put(gaps,'p','↳ '+item,'muted')}
+ }
  const details=put(info,'details','');put(details,'summary','Call sites · '+(incoming.length+out.length));
- for(let [a,b,line,kind] of incoming.concat(out))put(details,'p',graph.nodes[a].label+' → '+graph.nodes[b].label+' · '+kind+' · L'+line,'muted');
+ for(let [a,b,line,kind] of incoming.concat(out))put(details,'p',graph.nodes[a].label+' → '+graph.nodes[b].label+' · '+kind+' · '+graph.nodes[a].path+':'+line,'muted');
+ info.parentElement.scrollTop=0;
+ if(mode==='map')return;
  w=1080;h=Math.max(1,left.length,right.length)*138+56;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',w);svg.setAttribute('height',h);paper.append(svg);
  let wires='<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#6c8299" d="M0 0L6 3L0 6Z"/></marker></defs>';
@@ -86,14 +256,17 @@ function explore(k){
  svg.innerHTML=wires;fit();info.parentElement.scrollTop=0
 }
 $('refs').textContent=report.base.slice(0,10)+' → '+report.head.slice(0,12);
-for(const k of ['before','after'])$(k).onclick=()=>show(k);
-$('home').onclick=()=>show(side);$('fit').onclick=fit;$('search').oninput=list;
+for(const k of ['before','after'])$(k).onclick=()=>show(k,true);
+$('diffRefs').textContent=$('refs').textContent;initDiff();
+$('home').onclick=()=>{mode='map';show(side)};
+$('compact').onclick=()=>{mode='compact';show(side)};
+$('read').onclick=readMap;$('fit').onclick=fit;$('search').oninput=list;
 $('plus').onclick=()=>scale(1.25);$('minus').onclick=()=>scale(.8);
 $('save').onclick=()=>{const a=document.createElement('a');a.download=side+'.mmd';a.href=URL.createObjectURL(new Blob([charts[side]]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('image').onclick=()=>{const a=document.createElement('a');a.download=a.href=side+'.png';a.click()};
-canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id]'))return;drag=[e.clientX-x,e.clientY-y];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id],#mini'))return;drag=[e.clientX-x,e.clientY-y];canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];transform()}};
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
-canvas.onwheel=e=>{e.preventDefault();const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
-window.onresize=fit;window.onkeydown=e=>{if(e.key==='Escape')show(side)};show(Object.keys(report.after.nodes).length?'after':'before')
+canvas.onwheel=e=>{e.preventDefault();if(mode==='map'&&!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
+window.onresize=readMap;window.onkeydown=e=>{if(dialog.open)return;if(e.key==='Escape'){mode='map';show(side)}};show(Object.keys(report.after.nodes).length?'after':'before')
 </script></html>

@@ -4,18 +4,18 @@
 
 `impact analyze` uses HEAD and the working tree by default. The latter includes tracked modifications and nonignored untracked files. With `--head`, both sides are exact commits. `impact pr` reads the base and head SHAs from GitHub and compares their merge base to the PR head, ignoring local edits. Missing commits may be fetched from origin. A shallow clone can require additional history.
 
-For reproducible comparisons use immutable SHAs, the same depth, pinned dependencies and the same Python version. JSON uses sorted keys and stable iteration, repository-relative paths and no timestamps. PNGs use the host's fonts, so different systems can rasterize text differently. The graph is the source of the report.
+For reproducible comparisons use immutable SHAs, the same depth, pinned dependencies and the same Python version. JSON uses sorted keys and stable iteration, repository-relative paths and no generation timestamps. Local verification receipts include run times and random IDs, so compare like-for-like evidence. PNGs use the host's fonts, so different systems can rasterize text differently. The graph is the source of the report.
 
 ## Extraction and comparison
 
 1. Read regular files from Git objects. Parse common source extensions using Tree-sitter for JavaScript, TypeScript and Kotlin, and Python's standard AST. Skip common generated, dependency and build directories.
-2. Identify a symbol by relative file path, enclosing class and name, plus parameter types for Kotlin and a suffix for repeated keys. Moves, renames and Kotlin signature changes can appear as removal and addition. Python fingerprints use AST content. Other adapters fingerprint declaration text, so formatting can cause edits.
+2. Identify a symbol by relative file path, enclosing class and name, plus parameter types for Kotlin overloads and a suffix for repeated keys. Python fingerprints use AST content. Other adapters hash syntax tokens, skipping comments and formatting between tokens. Separate body and signature hashes identify structural changes.
 3. Resolve a call when one candidate remains under local, import, package or receiver rules. Recognize selected literal HTTP bindings, scheduled annotations and queue conventions. A unique matching message and listener can connect a send to a worker. These conventions can collide. A matching method name anywhere in the repository is insufficient.
 4. Mark new and missing keys `added` and `removed`. Mark changed fingerprints or route names `edited`. Mark otherwise unchanged callers `relinked` when the resolved set of targets or resolution kinds differs. A lost target can reflect a resolution gap. Compare outgoing sets before restricting the graph to the review scope.
 5. Traverse incoming edges separately in each revision, starting from all its changed symbols. Breadth-first search terminates on cycles and records one deterministic shortest path per entry. Default depth is 20. Test callers are recorded separately and stop expansion. A changed test may itself be a seed.
 6. Keep all resolved edges between visited symbols. The board can explore this subgraph. The overview shows up to ten bindings, or up to ten changed symbols grouped by file when no entry is found. Dashed arrows compress intermediate calls. The comment deduplicates bindings by kind and name, and compares the two projections before embedding graphs.
 
-## Reading schema 1
+## Reading schema 2
 
 | Field | Meaning |
 | --- | --- |
@@ -24,7 +24,62 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `before`, `after` | Independent graph slices. No path joins an old edge to a new edge. |
 | `nodes`, `edges` | Symbol metadata keyed by ID, and arrays of caller ID, target ID, one-based call line and resolution kind. |
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
-| `tests`, `frontier` | Candidate test caller IDs and the count of callers excluded by the depth bound. No test has been executed. |
+| `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
+| `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
 | `parse_issues`, `unresolved`, `unmapped` | Files with parser issues, unmatched or external calls in a slice, and changed files with no mapped symbol change. Partial parse results can still contribute edges. |
 
-Module and domain labels are path conventions, not an evaluation of build manifests. Reflection, unrecognized expressions, implicit framework wiring and higher-order calls can leave gaps beyond the reported counters. An empty slice means the analyzer found no path under its current rules.
+### Reading unresolved calls
+
+Start with **ambiguous** calls that have multiple candidates and **internal** misses with a local receiver, relative import or known project module. **Dynamic** covers callbacks and complex expressions such as chained calls. **External or builtin** identifies recognized standard-library imports and builtins. **Unknown** includes receivers whose origin cannot be established. These are hints for review. They do not establish whether a call succeeds at runtime.
+
+For Python, the index recognizes the repository root and top-level `src/` and `lib/` directories. Duplicate matches remain ambiguous. Module and domain labels use path conventions. Reflection, implicit framework wiring and higher-order calls can leave gaps beyond the reported counters. An empty slice means the analyzer found no path under its current rules.
+
+## Structural changes and scope
+
+`changes` retains the coarse added, removed, edited or relinked status for each key so each side stays navigable. `change_details` adds body, signature, signature+body, route and move information. Unique bodies with at least ten tokens or Python AST nodes can pair a deleted symbol with an addition under the same name elsewhere, or a new name in the same file and owner. Check `moved_from` on the destination. The old key remains visible in Before. Do not add these counts to the coarse totals.
+
+`reading_order` follows changed dependencies before their callers where possible. The risk score is a review heuristic. Each symbol gets ten points per reachable binding up to 40, ten per additional module up to 30, twenty for a detected contract change and ten if no mapped test caller reaches it. Test symbols score zero. The report uses the highest individual score. Candidate test links describe static reachability. `impact check` is a separate execution step.
+
+`new_module_edges` gives the source and target modules and sites, including one-based lines. `new_cycles` lists newly observed production strongly connected components of size greater than one that touch a changed symbol. Boundary checks report forbidden new module pairs or existing pairs with an edited caller. Cycles, module dependencies and boundaries are computed on the full resolved production graphs before the display depth limit. The map caps layout at 700 cards and 2,000 connections and reports omissions. Inline previews cover supported UTF-8 source up to 2 MB per file and 8 MB of patches per report. Code stays in the HTML. The JSON includes hunk locations, fingerprints and conditional hints.
+
+## Configure the repository
+
+Add a root `.impact.toml` to customize either snapshot. The CLI reads settings from that snapshot, including local changes in working-tree mode. The first matching label wins. Globs use Python fnmatch semantics on repository-relative paths. Patterns can match across slashes.
+
+```toml
+ignore = ["generated/*"]
+source_roots = ["backend"]
+
+[modules]
+ui = ["web/*", "frontend/*"]
+db = "storage/*"
+
+[domains]
+orders = "backend/orders/*"
+
+[presets]
+routes = true
+jobs = true
+queues = true
+
+[queue]
+base = "TaskQueue"
+constant = "QUEUE_NAME"
+listener = "SqsListener"
+send_methods = ["send", "sendAfterCommit", "sendWithDeduplicationId"]
+message_suffix = "Message"
+
+[[rules]]
+from = "ui"
+forbid = ["db"]
+```
+
+`impact analyze --max-entries 8 --max-modules 4 --max-risk 70 --fail-on-new-cycle --fail-on-boundary-violation` enables explicit gates. The entry limit counts proposed bindings and the module limit counts distinct production modules across both slices. Exceeding a limit or violating an enabled rule returns 1. Otherwise a changed-file parse issue or cut caller frontier returns 2 when gates were requested. A passing comparison returns 0. Unmapped files and dynamic calls still require review.
+
+## Resolution inputs
+
+The JS and TS resolver follows named and star barrel re-exports up to 24 steps, breaking loops and leaving conflicting definitions ambiguous. It uses a nearest tsconfig or jsconfig with literal `baseUrl` and `paths`. Inherited project configurations and all package export conditions are outside the current resolver.
+
+Install the optional `scip` extra and run `impact analyze --scip index.scip` with a prebuilt index of the proposed revision. The [SCIP schema](https://github.com/scip-code/scip/blob/main/scip.proto) represents definitions and references. The importer matches them to unresolved AST calls by path, line and symbol name. It skips duplicate same-name calls on one line and ambiguous targets. The parallel `edge_sources` array distinguishes AST and SCIP evidence. An incorrect or stale index can produce incorrect links. The CLI cannot verify the index revision. Only the proposed graph receives compiler evidence, so added resolution can itself produce a relink or architecture alert. Verify those findings in source.
+
+The parser cache is worktree-local. Each queue convention has its own cache identity. The graph database stores parsed units, comparison edges and optional redacted evidence. A cache miss rebuilds the graph from reusable facts. The report cache separately verifies the saved files against their hashes. Private paths, code fragments, test commands and repository details can be sensitive. Keep the Git directory and any custom exports private.

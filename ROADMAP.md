@@ -14,23 +14,20 @@ Keep local analysis usable without project setup or network access. Use traceabl
 
 The first release takes two Git snapshots through language adapters, builds independent call graphs and projects them into local reports and an optional PR comment. See the [release record](CHANGELOG.md) and [analysis contract](docs/analysis.md).
 
-## v0.2 · Trust and validation
+## Development milestones
 
-- Build a small, labeled corpus for each language covering ambiguous names, overloads, import aliases, deleted paths and dynamic calls. Track missed and spurious paths independently.
-- Distinguish parser evidence, inferred receiver types and queue conventions in the UI. Show why a plausible call was skipped.
-- Exercise create, refresh, unchanged rerun, moving PR head, asset branch races and private PNG visibility in a disposable GitHub repository.
-- Check byte-identical JSON across repeated runs with pinned tools on macOS and Linux.
+These are planning targets. The work below is in the development checkout and has no release tags yet.
 
-**Exit criteria** · Each supported adapter has positive and negative fixtures. Every supported publishing mode has a recorded end-to-end result and a documented recovery path.
+| Milestone | Implemented scope | Remaining validation |
+| --- | --- | --- |
+| 1 · Foundation | Parser fixes, PR fetch and comment safety, CI checks | Exercise live GitHub publishing on a disposable PR |
+| 2 · Structural diff | Schema 2, move hints, filtered gaps, risk, SQLite and watch | Expand the labeled precision corpus and measure large incremental edits |
+| 3 · Verification | Module rules, cycles, co-change hints, receipts and CI gates | Exercise more real monorepo test runners |
+| 4 · Review | Deep offline board, diffs, certificate, private media handling and wiki | Verify private attachment visibility and refresh behavior |
+| 5 · Queries | Query CLI, MCP, agent setup, aliases, barrels, SCIP and public benchmarks | Compare real compiler indexes and measure missed links |
+| 6 · Provenance | Opt-in session exports, redaction, evidence and claim checks | Track client format changes and expand redaction fixtures |
+| 7 · PR authoring | Policy-aware drafting, independent checks, local SVG card and optional hooks | Test configured writers and supported agent shells with user approval |
 
-## v0.3 · Better review navigation
+## Next priorities
 
-- Let reviewers pin a symbol, follow alternative shortest paths and filter by module or entry type.
-- Make module boundaries configurable for monorepos. Add an explicit model for changes to data types, configuration and constants.
-- Render a focused before/after graph for the calls that changed inside otherwise identical entry paths.
-
-**Exit criteria** · A reviewer can explain a path that crosses two modules and trace it to source without reading raw JSON.
-
-## Later · Scale and semantics
-
-Measure indexing time and memory on larger repositories before adding a content-addressed cache. Evaluate optional compiler-backed indexes against the same corpus. Preserve the no-build path and keep the adapter evidence visible. No date commitments are implied.
+Track non-callable edits such as model fields, enum values and initialization code. Preserve the no-build analysis path, keep evidence visible and report unknowns. Measure warm report reuse separately from reparsing, graph traversal and network time. Require a passing platform matrix and isolated wheel smoke test before release.

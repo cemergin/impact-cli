@@ -4,6 +4,32 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ## Unreleased
 
+### Changed
+
+- Reports now use schema 2 and default to the worktree’s Git directory under `impact/`. Existing reports are left in place. Use `impact ui` to reopen the latest board.
+- Normalize syntax fingerprints and distinguish body, contract, route, move, rename and resolved-target changes. Unambiguous Kotlin symbols no longer include parameter types in their keys.
+
+### Fixed
+
+- Follow Python imports from a top-level `src/` layout, dotted module imports, annotated bindings and module instances. Keep empty FastAPI paths under their router prefix.
+- Prefer explicit instance fields over shadowing parameters. Read TypeScript parameter syntax directly, distinguish named exports from defaults, and extract Spring paths independently of annotation order.
+- Handle comments from deleted accounts and provide a scoped Git credential helper for missing revisions in the example workflow.
+- Keep direct entry arrows clear of caller cards and make every route on a handler searchable.
+
+### Added
+
+- Explore a multi-level map with filtering, shortest-path tracing, risk-ranked reading order, test commands and offline Git hunks.
+- Cache parsed facts in SQLite, watch local changes and compare PR passes. Export a Markdown map and inspect a structural diff or review certificate.
+- Detect new dependencies, boundary violations, cycles and historical co-changes. Run targeted checks with authenticated receipts and configurable CI gates.
+- Query saved reports, use the optional MCP server, set up agents and enrich unresolved calls using an optional SCIP index.
+- Import selected session exports, check evidence and draft PR bodies with local policy and leak checks. Agent and post-commit hooks remain opt-in.
+- Manage GitHub comment or body regions, preserve human edits and select private attachments or a Mermaid fallback.
+
+- Reuse verified local and PR reports on unchanged runs, with `--refresh` to force reanalysis and `--open` to launch the correct HTML board.
+- Keep the selected symbol across revisions when present. Show its lost and gained calls, candidate test names, and call-site file paths.
+- Report unresolved calls by reason and source line, including chained calls previously dropped from the counts.
+- Run Ruff lint and formatting checks in CI and use Node 24 compatible checkout and Python setup actions.
+
 ## [0.1.0](https://github.com/cemergin/impact-cli/tree/v0.1.0) — 2026-12-17
 
 First standalone CLI release. Reports use schema 1.

@@ -1,3 +1,4 @@
+from collections import Counter
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -19,6 +20,15 @@ class Symbol:
     routes: list = field(default_factory=list)
     publishes: list = field(default_factory=list)
     listener: str = ""
+    body_digest: str = ""
+    sig_digest: str = ""
+    tokens: int = 0
+
+    def fingerprint(self, signature, body, tokens):
+        self.sig_digest = hashlib.sha256(signature).hexdigest()
+        self.body_digest = hashlib.sha256(body).hexdigest()
+        self.digest = hashlib.sha256(signature + b"\0" + body).hexdigest()
+        self.tokens = tokens
 
     @property
     def label(self):
@@ -35,6 +45,8 @@ class Unit:
         self.lang = LANG[PurePosixPath(path).suffix]
         self.package = ""
         self.imports = {}
+        self.exports = {}
+        self.stars = []
         self.types = {}
         self.functions = []
         self.bad = False
@@ -62,8 +74,11 @@ class Unit:
         return s
 
     def finish(self):
+        counts = Counter(s.label for s in self.functions)
         by_key = {}
         for s in self.functions:
+            if counts[s.label] == 1:
+                s.signature = ""
             n = by_key.get(s.key, 0)
             by_key[s.key] = n + 1
             if n:

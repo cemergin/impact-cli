@@ -14,20 +14,27 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
           path: target
-      - uses: actions/checkout@v4
+      - name: Fetch the pull request head with target credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git -C target -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+      - uses: actions/checkout@v6
         with:
           repository: cemergin/impact-cli
           token: ${{ secrets.IMPACT_CLI_READ_TOKEN }}
           ref: REPLACE_WITH_FULL_TRUSTED_CLI_COMMIT_SHA
           persist-credentials: false
           path: tool
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install ./tool
@@ -35,4 +42,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: impact pr "$PR_NUMBER" --repo target --post --images
+        run: |
+          # Supply credentials only for this job's target checkout. Git may
+          # need a newer SHA if the PR moved since actions/checkout.
+          git -C target config --local credential.https://github.com.helper '!gh auth git-credential'
+          impact pr "$PR_NUMBER" --repo target --post --images

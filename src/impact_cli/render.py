@@ -3,10 +3,12 @@
 from collections import Counter, defaultdict
 from html import escape
 from pathlib import Path
+import hashlib
 import json
 import re
 from urllib.parse import quote
 import resvg_py
+from .layout import layout
 
 COLORS = {
     "entry": ("#e4efff", "#85a9dd"),
@@ -143,12 +145,28 @@ def render(side, name, ref):
     )
     if len(cols) == 2 and side["entries"]:
         captions.pop(1)
+    # Entry rows are sorted by destination and nearest caller. Use their
+    # centers to reserve a clear horizontal lane for directly edited handlers.
+    lanes = defaultdict(list)
+    if len(cols) == 3:
+        first, middle, last = cols
+        row_for = {key: row for row, key in enumerate(first)}
+        for a, b, _ in links:
+            if a in first:
+                lanes[b].append(row_for[a])
+        direct = set(lanes).intersection(last)
+        for a, b, _ in links:
+            if a in middle and b not in direct:
+                lanes[b].extend(lanes[a])
     positions = {}
     for col, members in enumerate(cols):
         x = 28 + col * (790 if len(cols) == 2 else 395)
         label(x, 115, captions[col], 13, "#5b7085", 700)
         for row, k in enumerate(members):
-            positions[k] = (x, 129 + ((rows / len(members)) * (row + 0.5) - 0.5) * 134)
+            center = (rows / len(members)) * (row + 0.5) - 0.5
+            if k in lanes:
+                center = (min(lanes[k]) + max(lanes[k])) / 2
+            positions[k] = (x, 129 + center * 134)
     mermaid = ["flowchart TD"]
     ids = {k: "n" + str(i) for i, k in enumerate(positions)}
     for a, b, hops in links:
@@ -203,6 +221,70 @@ def visible_sides(data, charts):
     return sides
 
 
+def certificate(data):
+    details = data.get("change_details", {})
+    order = data.get("reading_order", [])
+    lines = [
+        "### Where to start",
+        f"Peak risk {data.get('risk', 0)}/100 · {sum(details[k]['contract_changed'] for k in order)} contract changes · {sum(not details[k]['candidate_test'] for k in order)} without a mapped test caller",
+    ]
+    if data.get("since"):
+        since = data["since"]
+        lines.append(
+            f"Since `{since['revision'][:12]}` · {len(since['symbols'])} newly changed symbols · {len(since['entries'])} newly impacted bindings"
+        )
+    for k in order[:5]:
+        d = details[k]
+        node = data["after"]["nodes"].get(k) or data["before"]["nodes"][k]
+        lines.append(
+            f"- [ ] `{safe(node['label'])}` · {d['change_kind']} · risk {d['risk']} · {d['entries_reaching']} bindings"
+            + (" · check coverage" if not d["candidate_test"] else "")
+        )
+    for field, title in [
+        ("boundary_violations", "Boundary violations"),
+        ("new_module_edges", "New dependencies"),
+        ("new_cycles", "New cycles"),
+    ]:
+        rows = data.get(field, [])
+        if rows:
+            lines.append(f"**{title} · {len(rows)}**")
+            for r in rows[:5]:
+                if field == "new_cycles":
+                    lines.append("- " + ", ".join("`" + safe(k) + "`" for k in r[:5]))
+                else:
+                    a, b, line, _ = r["sites"][0]
+                    lines.append(
+                        f"- `{safe(r['source'])}` → `{safe(r['target'])}` · `{safe(a)}` L{line}"
+                    )
+    history = data.get("history", {})
+    for row in history.get("missing_cochanges", [])[:4]:
+        lines.append(
+            f"- Check `{safe(row['peer'])}` · changed with `{safe(row['path'])}` in {row['ratio']:.0%} of its recent commits"
+        )
+    for row in history.get("hotspots", [])[:3]:
+        lines.append(
+            f"- Hotspot · `{safe(row['path'])}` in {row['commits']} recent commits"
+        )
+    if history.get("shallow"):
+        lines.append("Shallow checkout. Co-change history unavailable.")
+    receipts = data.get("receipts", [])
+    if receipts:
+        lines.append(
+            "**Local verification** · "
+            + ", ".join(
+                f"{n} {safe(k)}"
+                for k, n in sorted(
+                    Counter(
+                        "stale" if r.get("stale") else r["status"] for r in receipts
+                    ).items()
+                )
+            )
+        )
+    else:
+        lines.append("No local verification receipts for this comparison.")
+    return "\n".join(lines[:-1]) + "\n\n" + lines[-1] + "\n"
+
+
 def summary(data, charts, images=None):
     a, b = data["before"], data["after"]
     counts = Counter(data["changes"].values())
@@ -218,6 +300,7 @@ def summary(data, charts, images=None):
         " · ".join(
             f"{counts[t]} {t}" for t in ("added", "edited", "removed", "relinked")
         ),
+        certificate(data),
         "### Entry points with a path to a change",
         "| Binding | Before | After |\\n|---|---:|---:|".replace("\\n", "\n")
         + "".join(
@@ -243,21 +326,31 @@ def summary(data, charts, images=None):
         groups = defaultdict(list)
         for k, v in data["changes"].items():
             n = b["nodes"].get(k) or a["nodes"][k]
-            groups[n["path"]].append((n["line"], n["label"], v))
+            groups[n["path"]].append(
+                (n["line"], n.get("last", n["line"]), n["label"], v)
+            )
         rows = []
 
-        def link(path, line, name, change):
+        def link(path, line, last, name, change):
             label = "`" + safe(name) + "`"
             if data.get("project") and len(quote(path)) <= 360:
                 ref = data["base" if change == "removed" else "head"]
-                label = f"[{label}](https://github.com/{data['project']}/blob/{ref}/{quote(path)}#L{line})"
+                label = f"[{label}](https://github.com/{data['project']}/blob/{ref}/{quote(path)}#L{line}-L{last})"
             return f"{label} ({change})"
 
         for path, items in sorted(groups.items())[:14]:
+            title = "`" + safe(path) + "`"
+            if (
+                data.get("project")
+                and data.get("pr_number")
+                and path in data["changed_files"]
+            ):
+                anchor = hashlib.sha256(path.encode()).hexdigest()
+                title = f"[{title}](https://github.com/{data['project']}/pull/{data['pr_number']}/files#diff-{anchor})"
             row = (
-                "- `"
-                + safe(path)
-                + "` · "
+                "- "
+                + title
+                + " · "
                 + ", ".join(link(path, *item) for item in sorted(items)[:3])
             )
             if len(items) > 3:
@@ -317,8 +410,29 @@ def summary(data, charts, images=None):
     for key, title in [("before", "Base"), ("after", "Head")]:
         side = data[key]
         failed = set(data["changed_files"]) & set(side["parse_issues"])
+        gaps = ", ".join(
+            f"{count} {reason.replace('_', ' ')}"
+            for reason, count in side["gap_counts"].items()
+        )
+        gap_summary = f" ({gaps})" if gaps else ""
         lines.append(
-            f"{title} · {len(side['parse_issues'])} files with parse issues ({len(failed)} changed) · {side['unresolved']} unmatched or external calls in view · {side['frontier']} callers beyond the depth limit."
+            f"{title} · {len(side['parse_issues'])} files with parse issues ({len(failed)} changed) · {side['unresolved']} unresolved calls in view{gap_summary} · {side['frontier']} callers beyond the depth limit."
+        )
+    commands = [
+        cmd
+        for cmd in data.get("test_commands", [])
+        if len(cmd) <= 500 and "\n" not in cmd and "```" not in cmd
+    ]
+    if commands:
+        extra = (
+            f"\n\nFirst 12 of {len(commands)} commands." if len(commands) > 12 else ""
+        )
+        lines.append(
+            "<details><summary>Suggested test commands</summary>\n\nReview before running in a trusted checkout.\n\n```sh\n"
+            + "\n".join(commands[:12])
+            + "\n```"
+            + extra
+            + "\n\n</details>"
         )
     if data["unmapped"]:
         lines.append(
@@ -326,29 +440,31 @@ def summary(data, charts, images=None):
             + ", ".join("`" + safe(p) + "`" for p in data["unmapped"][:4])
             + "."
         )
-    return "\n\n".join(lines) + "\n"
+    from .github import defuse_mentions
+
+    return defuse_mentions("\n\n".join(lines) + "\n")
 
 
-def write_outputs(data, out):
-    out.mkdir(exist_ok=True, parents=True)
+def report_files(data, patches=None):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    (out / "impact.json").write_text(raw + "\n", encoding="utf8")
+    files = {"impact.json": (raw + "\n").encode("utf8")}
     charts = {}
     svgs = {}
     for key, title in [("before", "Baseline"), ("after", "Proposed")]:
         svg, mmd = render(data[key], title, data["base" if key == "before" else "head"])
         charts[key] = mmd
         svgs[key] = svg
-        (out / (key + ".mmd")).write_text(mmd, encoding="utf8")
-        (out / (key + ".png")).write_bytes(
-            resvg_py.svg_to_bytes(svg_string=svg, zoom=2)
-        )
+        files[key + ".mmd"] = mmd.encode("utf8")
+        files[key + ".png"] = resvg_py.svg_to_bytes(svg_string=svg, zoom=2)
     tpl = Path(__file__).with_name("board.html").read_text(encoding="utf8")
-    payload = json.dumps([data, svgs, charts], ensure_ascii=True).replace(
-        "<", r"\u003c"
-    )
-    (out / "board.html").write_text(
-        tpl.replace("/*PAYLOAD*/", payload), encoding="utf8"
-    )
-    (out / "comment.md").write_text(summary(data, charts), encoding="utf8")
-    return charts
+    for asset in ("map", "diff", "review"):
+        tpl = tpl.replace(
+            f"/*{asset}*/",
+            Path(__file__).with_name(asset + ".js").read_text(encoding="utf8"),
+        )
+    maps = {key: layout(data[key]) for key in svgs}
+    payload = json.dumps(
+        [data, svgs, charts, maps, patches or {}], ensure_ascii=True
+    ).replace("<", r"\u003c")
+    files["board.html"] = tpl.replace("/*PAYLOAD*/", payload).encode("utf8")
+    return files

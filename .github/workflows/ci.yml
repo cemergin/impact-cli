@@ -4,14 +4,39 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: [ubuntu-latest, macos-latest]
         python: ['3.11', '3.12']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install .
+      - run: python -m pip install --upgrade "pip>=25.1"
+      - run: python -m pip wheel --no-deps . -w wheelhouse
+      - run: python -m pip install wheelhouse/*.whl --group dev
+      - if: matrix.python == '3.12'
+        run: python -m pip install "impact-cli[mcp,scip] @ file://$PWD/$(echo wheelhouse/*.whl)"
+      - run: ruff check src tests
+      - run: ruff format --check src tests
       - run: python -m unittest discover -s tests -v
+
+      - name: Check the installed CLI against its own source
+        run: python tests/self_host.py > report.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.os }}-${{ matrix.python }}
+          path: report.sha256
+  determinism:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+      - name: Compare the JSON hashes across platforms and Python versions
+        run: |
+          test "$(find . -name report.sha256 | wc -l)" -eq 4
+          test "$(cat digest-*/report.sha256 | sort -u | wc -l)" -eq 1

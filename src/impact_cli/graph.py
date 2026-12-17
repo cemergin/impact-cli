@@ -1,6 +1,9 @@
 """A conservative source index. Never join a call to a repository-wide name match."""
 
+import builtins
 import posixpath
+import sys
+from .config import stems, label
 from collections import defaultdict, deque, Counter
 from pathlib import PurePosixPath
 
@@ -22,18 +25,34 @@ def domain(path):
 
 
 class Index:
-    def __init__(self, units):
+    def __init__(self, units, config=None):
+        self.config = config or {}
+        self.modules_by_path = {
+            p: label(self.config, "modules", p, module) for p in units
+        }
         self.units = units
         self.symbols = {}
         self.files = defaultdict(list)
         self.packages = defaultdict(list)
         self.modules = defaultdict(list)
+        self.python_modules = defaultdict(list)
         self.queues = defaultdict(list)
         self.listeners = defaultdict(list)
         for path, u in sorted(units.items()):
-            self.modules[
-                u.package if u.lang == "python" else posixpath.splitext(path)[0]
-            ].append(path)
+            if u.lang == "python":
+                self.python_modules[u.package].append(path)
+                for prefix in ["lib", *self.config.get("source_roots", [])]:
+                    if path.startswith(prefix.strip("/") + "/") and prefix != "src":
+                        self.python_modules[
+                            path[len(prefix.strip("/")) + 1 :]
+                            .removesuffix(".py")
+                            .removesuffix("/__init__")
+                            .replace("/", ".")
+                        ].append(path)
+                if path.startswith("src/"):
+                    self.python_modules["src." + u.package].append(path)
+            elif u.lang in ("typescript", "javascript"):
+                self.modules[posixpath.splitext(path)[0]].append(path)
             for cls, q in sorted(u.queues.items()):
                 self.queues[cls].append(q)
             for f in u.functions:
@@ -60,15 +79,69 @@ class Index:
                 src = ".".join(
                     filter(None, parts[: len(parts) - depth] + [src.lstrip(".")])
                 )
-            return self.modules.get(src, [])
-        if not src.startswith("."):
+            return self.python_modules.get(src, [])
+        for stem in stems(self.config.get("_projects", {}), u.path, src):
+            if stem in self.units and self.units[stem].lang in (
+                "typescript",
+                "javascript",
+            ):
+                return [stem]
+            if stem.endswith((".js", ".mjs", ".jsx", ".cjs")):
+                stem = posixpath.splitext(stem)[0]
+            paths = self.modules.get(stem, []) or self.modules.get(stem + "/index", [])
+            if paths:
+                return paths
+        return []
+
+    def exported(self, path, name, owner="", seen=frozenset()):
+        if (path, name, owner) in seen or len(seen) >= 24:
             return []
-        stem = posixpath.normpath(posixpath.join(posixpath.dirname(u.path), src))
-        if stem in self.units:
-            return [stem]
-        if stem.endswith((".js", ".mjs", ".jsx", ".cjs")):
-            stem = posixpath.splitext(stem)[0]
-        return self.modules.get(stem, []) or self.modules.get(stem + "/index", [])
+        unit = self.units[path]
+        direct = self.files.get((path, owner, name))
+        if direct:
+            return direct
+        seen = seen | {(path, name, owner)}
+        if owner:
+            links = (
+                [unit.exports[owner]]
+                if owner in unit.exports
+                else [(src, owner) for src in unit.stars]
+            )
+            return sorted(
+                {
+                    k
+                    for src, remote in links
+                    for p in self.imported(unit, src)
+                    for k in self.exported(
+                        p,
+                        name,
+                        (self.units[p].default or remote)
+                        if remote == "default"
+                        else remote,
+                        seen,
+                    )
+                }
+            )
+        links = (
+            [unit.exports[name]]
+            if name in unit.exports
+            else [(s, name) for s in unit.stars if name != "default"]
+        )
+        return sorted(
+            {
+                k
+                for src, remote in links
+                for p in self.imported(unit, src)
+                for k in self.exported(
+                    p,
+                    self.units[p].default
+                    if remote == "default" and self.units[p].default
+                    else remote,
+                    owner,
+                    seen,
+                )
+            }
+        )
 
     def resolve(self, u, f, target):
         parts = target.split(".")
@@ -99,18 +172,23 @@ class Index:
                         if remote in ("*", "default")
                         else remote
                     )
-                    result += self.files.get((path, "", real), [])
+                    result += self.exported(path, real)
                 return result, "import"
             if u.lang == "kotlin":
                 return self.packages.get(u.package + "." + name, []), "package"
             return [], "unbound"
         ref = ".".join(parts)
-        cls = (
-            f.types.get(ref)
-            or u.types.get((f.owner, ref))
-            or u.types.get(("", ref))
-            or ref
-        )
+        if explicit:
+            cls = u.types.get((f.owner, ref))
+            if not cls:
+                return [], "receiver"
+        elif ref in f.types:
+            cls = f.types[ref]
+            if not cls:
+                return [], "parameter"
+        else:
+            field_type = u.types.get((f.owner, ref)) if u.lang == "kotlin" else None
+            cls = field_type or u.types.get(("", ref)) or ref
         if u.lang == "kotlin":
             qualified = u.imports.get(cls, (u.package + "." + cls, ""))[0]
             return self.packages.get(qualified + "." + name, []), "receiver"
@@ -128,16 +206,65 @@ class Index:
             result = []
             for path in self.imported(u, src):
                 if remote == "default":
-                    owners = [self.units[path].default or cls]
+                    owners = [
+                        self.units[path].default
+                        or ("default" if "default" in self.units[path].exports else cls)
+                    ]
                 for owner in owners:
-                    result += self.files.get((path, owner, name), [])
+                    result += self.exported(path, name, owner)
             return result, "import"
         return self.files.get((u.path, cls, name), []), "receiver"
+
+    def gap_kind(self, u, f, target, kind):
+        """Only label an unresolved call internal/external with supporting evidence."""
+        if kind == "parameter":
+            return "dynamic"
+        if target.startswith(("self.", "cls.", "this.")):
+            ref = target.split(".", 1)[1].rpartition(".")[0]
+            if not ref:
+                return "internal"
+            receiver = u.types.get((f.owner, ref))
+        else:
+            ref = target.rsplit(".", 1)[0]
+            receiver = f.types.get(ref) or u.types.get(("", ref)) or ref
+        if receiver in u.imports:
+            src, _ = u.imports[receiver]
+            if src.startswith(".") or (u.lang != "kotlin" and self.imported(u, src)):
+                return "internal"
+            if u.lang == "python" and src.split(".")[0] in sys.stdlib_module_names:
+                return "external_or_builtin"
+            if src.startswith(("node:", "java.", "kotlin.")):
+                return "external_or_builtin"
+        elif u.lang == "python" and target in vars(builtins):
+            return "external_or_builtin"
+        return "unknown"
+
+    def gaps(self, fn):
+        """Revisit only the visible slice to keep full-repository memory bounded."""
+        unit = self.units[fn.path]
+        for target, line in fn.calls:
+            if (fn.key, target, line) in self.compiler_calls:
+                continue
+            if not target:
+                yield "dynamic", line, "<expression>"
+                continue
+            options, kind = self.resolve(unit, fn, target)
+            if len(options) > 1:
+                yield "ambiguous", line, target
+            elif not options:
+                yield self.gap_kind(unit, fn, target, kind), line, target
+        for msg, line in (
+            fn.publishes if self.config.get("presets", {}).get("queues", True) else []
+        ):
+            matches = self.listeners.get(msg, [])
+            if len(matches) != 1:
+                yield "ambiguous" if matches else "unknown", line, msg
 
     def link(self):
         self.adj = defaultdict(list)
         self.back = defaultdict(list)
         self.unknown = Counter()
+        self.compiler_calls = set()
 
         def add(a, b, line, kind):
             self.adj[a].append((b, line, kind))
@@ -146,12 +273,19 @@ class Index:
         for key, fn in self.symbols.items():
             u = self.units[fn.path]
             for target, line in fn.calls:
+                if not target:
+                    self.unknown[key] += 1
+                    continue
                 options, kind = self.resolve(u, fn, target)
                 if len(options) == 1:
                     add(key, options[0], line, kind)
                 else:
                     self.unknown[key] += 1
-            for msg, line in fn.publishes:
+            for msg, line in (
+                fn.publishes
+                if self.config.get("presets", {}).get("queues", True)
+                else []
+            ):
                 matches = self.listeners.get(msg, [])
                 if len(matches) == 1:
                     dest, q = matches[0]
@@ -160,15 +294,16 @@ class Index:
                     self.unknown[key] += 1
 
 
-def describe(units, s):
+def describe(index, s):
+    units = index.units
     return dict(
         label=s.label,
         path=s.path,
         line=s.line,
         last=s.last,
         language=units[s.path].lang,
-        module=module(s.path),
-        domain=domain(s.path),
+        module=index.modules_by_path[s.path],
+        domain=label(index.config, "domains", s.path, domain),
         test=units[s.path].test,
     )
 
@@ -180,11 +315,13 @@ def slice_graph(index, seeds, depth):
     next_step = {}
     cut = set()
     tests = set()
+    test_callers = defaultdict(set)
     while pending:
         key = pending.popleft()
         for caller, line, kind in sorted(index.back.get(key, ())):
             if index.units[index.symbols[caller].path].test:
                 tests.add(caller)
+                test_callers[key].add(caller)
                 continue
             if caller in seen:
                 continue
@@ -196,10 +333,14 @@ def slice_graph(index, seeds, depth):
             pending.append(caller)
     nodes = {}
     origins = []
+    gap_counts = Counter()
     for key, d in seen.items():
         f = index.symbols[key]
+        gaps = list(index.gaps(f)) if index.unknown[key] else []
+        gap_counts.update(reason for reason, _, _ in gaps)
         nodes[key] = dict(
-            **describe(index.units, f),
+            gaps=gaps,
+            **describe(index, f),
             depth=d,
             change=seeds.get(key, "context"),
             unresolved=index.unknown[key],
@@ -207,6 +348,10 @@ def slice_graph(index, seeds, depth):
         if index.units[f.path].test:
             continue
         for route, line, kind in f.routes:
+            if not index.config.get("presets", {}).get(
+                {"http": "routes", "job": "jobs", "worker": "queues"}[kind], True
+            ):
+                continue
             path = [key]
             while path[-1] in next_step:
                 path.append(next_step[path[-1]])
@@ -221,19 +366,27 @@ def slice_graph(index, seeds, depth):
     )
     return dict(
         nodes=nodes,
+        gap_counts=dict(sorted(gap_counts.items())),
         edges=edges,
+        edge_sources=["scip" if e[3] == "scip" else "ast" for e in edges],
         entries=sorted(origins, key=lambda r: (r["kind"], r["name"], r["path"])),
         tests=sorted(tests),
+        test_nodes={k: describe(index, index.symbols[k]) for k in sorted(tests)},
+        test_callers={key: sorted(ids) for key, ids in sorted(test_callers.items())},
         frontier=len(cut - seen.keys()),
         unresolved=sum(index.unknown[k] for k in seen),
         parse_issues=sorted(p for p, u in index.units.items() if u.bad),
     )
 
 
-def compare(old, new, changed, depth):
-    left, right = Index(old), Index(new)
+def compare(old, new, changed, depth, configs=(None, None), scip=None):
+    left, right = Index(old, configs[0]), Index(new, configs[1])
     left.link()
     right.link()
+    if scip is not None:
+        from .scip_backend import enrich
+
+        enrich(right, scip)
     a, b = left.symbols, right.symbols
     changes = {}
     for k in sorted(a.keys() | b.keys()):
@@ -263,8 +416,8 @@ def compare(old, new, changed, depth):
                 added=sorted(new_calls - old_calls),
             )
     mapped = {(b.get(k) or a[k]).path for k in changes}
-    return dict(
-        schema=1,
+    result = dict(
+        schema=2,
         changes=changes,
         call_deltas=deltas,
         changed_files=changed,
@@ -274,3 +427,7 @@ def compare(old, new, changed, depth):
         before=slice_graph(left, {k: v for k, v in changes.items() if k in a}, depth),
         after=slice_graph(right, {k: v for k, v in changes.items() if k in b}, depth),
     )
+    from .diff import analyze
+
+    analyze(result, left, right)
+    return result

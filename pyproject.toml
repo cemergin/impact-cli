@@ -16,6 +16,11 @@ dependencies = [
     "resvg-py==0.2.6",
 ]
 
+[project.optional-dependencies]
+mcp = ["mcp>=1.10,<2"]
+scip = ["protobuf>=5,<8"]
+pr-write = []
+
 [project.scripts]
 impact = "impact_cli.cli:main"
 
@@ -23,4 +28,4 @@ impact = "impact_cli.cli:main"
 dev = ["ruff==0.14.10"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/impact_cli", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/pyproject.toml", "/uv.lock"]
+include = ["/src/impact_cli", "/benchmarks", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/pyproject.toml", "/uv.lock"]

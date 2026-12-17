@@ -80,6 +80,19 @@ def quoted(s):
     return m[1] if m else ""
 
 
+def mapping_path(args):
+    # Spring accepts a positional path, path= or value=. Other attributes
+    # (produces, consumes, headers...) can also contain quoted strings.
+    named = re.search(r"(?:^|,)\s*(?:path|value)\s*=\s*", args)
+    value = args[named.end() :] if named else args
+    value = value.lstrip().removeprefix("[").lstrip()
+    if value.startswith(('"', "'")):
+        return quoted(value)
+    if not named and (not value or re.match(r"\w+\s*=", value)):
+        return ""
+    return None
+
+
 def annotations(fn, mods, prefix):
     for m in re.finditer(
         r"@(?:\w+\.)*(Get|Post|Put|Patch|Delete|Request|Head|Options)(?:Mapping)?\b(?:\s*\(([^)]*)\))?",
@@ -89,14 +102,9 @@ def annotations(fn, mods, prefix):
         if verb == "Request":
             method = re.search(r"RequestMethod\.(\w+)", args)
             verb = method[1] if method else "ANY"
-        if (
-            args
-            and not quoted(args)
-            and '"' not in args
-            and "RequestMethod" not in args
-        ):
-            continue
-        fn.routes.append((route(verb, prefix, quoted(args)), fn.line, "http"))
+        path = mapping_path(args)
+        if prefix is not None and path is not None:
+            fn.routes.append((route(verb, prefix, path), fn.line, "http"))
     if "@Scheduled" in mods or "@Cron" in mods:
         fn.routes.append(("Scheduled " + fn.label, fn.line, "job"))
 
@@ -116,6 +124,31 @@ def js_imports(unit, n):
                     name = text(field(item, "name"))
                     if name:
                         unit.imports[text(field(item, "alias")) or name] = (src, name)
+
+
+def js_parameters(unit, fn, n):
+    params = field(n, "parameters")
+    for param in params.named_children if params else [field(n, "parameter")]:
+        if not param:
+            continue
+        pattern = field(param, "pattern") or field(param, "left") or param
+        if pattern.type != "identifier":
+            continue
+        key = text(pattern)
+        annotation = field(param, "type")
+        cls = ""
+        if annotation and annotation.named_child_count:
+            typ = annotation.named_children[0]
+            if typ.type == "generic_type":
+                typ = field(typ, "name")
+            if typ and typ.type in ("type_identifier", "nested_type_identifier"):
+                cls = text(typ)
+        fn.types[key] = cls
+        # TypeScript constructor parameter properties are also instance fields.
+        if fn.name == "constructor" and any(
+            c.type in ("accessibility_modifier", "readonly") for c in param.children
+        ):
+            unit.types[fn.owner, key] = cls
 
 
 def js_variables(unit, caps, functions):
@@ -230,7 +263,55 @@ def kotlin_bindings(unit, caps, classes, functions):
                 unit.types[ancestor(n, classes) or "", m[1]] = m[2]
 
 
-def parse_tree(unit, data):
+def tokens(root, data, skip=None):
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node == skip or "comment" in node.type:
+            continue
+        if node.child_count:
+            stack.extend(reversed(node.children))
+        elif node.end_byte > node.start_byte:
+            yield data[node.start_byte : node.end_byte]
+
+
+def fingerprint(fn, n, data):
+    body = field(n, "body") or next(
+        (c for c in n.named_children if c.type == "function_body"), None
+    )
+    if body is None:
+        return
+    content = list(tokens(body, data))
+    sig = list(tokens(n, data, body))
+    parent = n.parent
+    if parent.type == "variable_declarator":
+        sig[:0] = list(tokens(parent.parent, data, n))
+        parent = parent.parent.parent
+    if parent and parent.type == "export_statement":
+        sig.insert(
+            0,
+            b"export default"
+            if re.match(rb"export\s+default\b", parent.text)
+            else b"export",
+        )
+    prev = n.prev_named_sibling
+    while prev and prev.type == "decorator":
+        sig.extend(tokens(prev, data))
+        prev = prev.prev_named_sibling
+    fn.fingerprint(b"\x00".join(sig), b"\x00".join(content), len(content))
+
+
+def parse_tree(unit, data, queue):
+    base = queue.get("base", "TaskQueue")
+    constant = queue.get("constant", "QUEUE_NAME")
+    listener = queue.get("listener", "SqsListener")
+    methods = tuple(
+        "." + m
+        for m in queue.get(
+            "send_methods", ["send", "sendAfterCommit", "sendWithDeduplicationId"]
+        )
+    )
+    suffix = queue.get("message_suffix", "Message")
     kt = unit.lang == "kotlin"
     parser, query = grammar("tsx" if unit.path.endswith(".tsx") else unit.lang)
     root = parser.parse(data).root_node
@@ -253,6 +334,19 @@ def parse_tree(unit, data):
     for n in caps.get("import_statement", []):
         js_imports(unit, n)
     for n in caps.get("export_statement", []):
+        src = quoted(text(field(n, "source")))
+        if src:
+            for clause in n.named_children:
+                if clause.type == "export_clause":
+                    for spec in clause.named_children:
+                        remote = text(field(spec, "name"))
+                        if remote:
+                            unit.exports[text(field(spec, "alias")) or remote] = (
+                                src,
+                                remote,
+                            )
+            if any(c.type == "*" for c in n.children):
+                unit.stars.append(src)
         value = field(n, "value")
         if (
             value
@@ -287,10 +381,10 @@ def parse_tree(unit, data):
             unit.default = name
         m = re.search(r"@(?:RequestMapping|Controller)\s*\(([^)]*)\)", decorators(n))
         if m:
-            prefix[owner] = quoted(m[1])
-        if kt and b"TaskQueue<" in n.text:
-            q = re.search(r"TaskQueue<([\w.]+)>", text(n))
-            value = re.search(r'const val QUEUE_NAME\s*=\s*"([^"]+)"', text(n))
+            prefix[owner] = mapping_path(m[1])
+        if kt and base.encode() in n.text:
+            q = re.search(rf"\b{base}\s*<([\w.]+)>", text(n))
+            value = re.search(rf'const val {constant}\s*=\s*"([^"]+)"', text(n))
             if q and value:
                 unit.queues[name] = (q[1], value[1])
     funcs = {}
@@ -330,27 +424,21 @@ def parse_tree(unit, data):
         fn = unit.add(
             owner, name, at(n), n.end_point[0] + 1, mods.encode() + n.text, sig
         )
+        fingerprint(fn, n, data)
         funcs[n.id] = fn
         if mods:
             annotations(fn, mods, prefix.get(owner, ""))
-        if kt and "@SqsListener" in mods:
-            queue = re.search(r"(\w+)\.QUEUE_NAME", mods)
-            if queue:
-                fn.listener = queue[1]
+        if kt and "@" + listener in mods:
+            binding = re.search(rf"(\w+)\.{constant}\b", mods)
+            if binding:
+                fn.listener = binding[1]
             fn.routes.append(("SQS " + (fn.listener or name), fn.line, "worker"))
         if not kt:
-            if n.parent.type == "export_statement" and b"default" in n.parent.text[:30]:
+            if n.parent.type == "export_statement" and re.match(
+                r"export\s+default\b", text(n.parent)
+            ):
                 unit.default = name
-            params = text(field(n, "parameters") or field(n, "parameter"))
-            for param in params.strip("()").split(","):
-                match = re.fullmatch(r"\s*([\w$]+)\s*", param)
-                if match:
-                    fn.types[match[1]] = ""
-            for k, v in re.findall(r"(\w+)\s*:\s*([\w.]+)", params):
-                if name == "constructor":
-                    unit.types[owner, k] = v
-                else:
-                    fn.types[k] = v
+            js_parameters(unit, fn, n)
     if kt:
         kotlin_bindings(unit, caps, classes, funcs)
     else:
@@ -363,25 +451,26 @@ def parse_tree(unit, data):
             continue
         callee = n.named_children[0] if kt else field(n, "function")
         if not callee or callee.type == "call_expression":
+            fn.calls.append(("", at(n)))
             continue
         target = text(callee).replace("?.", ".").strip()
         if re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", target):
             fn.calls.append((target, at(n)))
-            if kt and target.endswith(
-                (".send", ".sendAfterCommit", ".sendWithDeduplicationId")
-            ):
-                msg = re.search(r"\(\s*(?:message\s*=\s*)?(\w+Message)\s*\(", text(n))
+            if kt and target.endswith(methods):
+                msg = re.search(rf"\(\s*(?:message\s*=\s*)?(\w+{suffix})\s*\(", text(n))
                 if msg:
                     fn.publishes.append((msg[1], at(n)))
+        else:
+            fn.calls.append(("", at(n)))
 
 
-def parse(path, data):
+def parse(path, data, queue=None):
     unit = Unit(path, data)
     try:
         if unit.lang == "python":
             parse_python(unit, data)
         else:
-            parse_tree(unit, data)
+            parse_tree(unit, data, queue or {})
     except (SyntaxError, UnicodeError, ValueError, RecursionError):
         unit.bad = True
     unit.finish()

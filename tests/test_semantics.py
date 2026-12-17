@@ -1,0 +1,323 @@
+from contextlib import redirect_stdout, redirect_stderr
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import tempfile
+from unittest import TestCase
+from unittest.mock import patch
+from impact_cli import cli
+from impact_cli.config import settings
+from impact_cli.graph import compare, Index
+from impact_cli.render import summary
+from impact_cli.syntax import parse
+from impact_cli.scip_backend import index_type
+
+
+def units(files):
+    return {p: parse(p, s.encode()) for p, s in files.items()}
+
+
+class Semantics(TestCase):
+    def test_formatting_and_signature(self):
+        for path, old, new in [
+            (
+                "a.ts",
+                "export function price(x:number){return x+1}",
+                "export function price(x: number) { /*test*/ return x + 1 }",
+            ),
+            (
+                "a.kt",
+                "fun price(x:Int):Int { return x+1 }",
+                "fun price(x: Int): Int {\n// note\nreturn x + 1\n}",
+            ),
+            (
+                "a.js",
+                "function price(x){return x+1}",
+                "function price(x) { return x + 1 /*123*/ }",
+            ),
+            (
+                "a.py",
+                "def price(x): return x+1",
+                "def price(x):\n    return x + 1 # note",
+            ),
+        ]:
+            with self.subTest(path):
+                a, b = units({path: old}), units({path: new})
+                self.assertTrue(a[path].functions)
+                self.assertEqual(compare(a, b, [path], 5)["changes"], {})
+                edited = units({path: new.replace("+ 1", "+ 2")})
+                self.assertEqual(
+                    compare(a, edited, [path], 5)["change_details"][path + "#price"][
+                        "change_kind"
+                    ],
+                    "body",
+                )
+        old = units({"a.py": "def price(x): return x+1"})
+        for new, expected in [
+            ("def price(x:int): return x+1", "signature"),
+            ("def price(x:int): return x+2", "signature+body"),
+            ("@app.get('/price')\ndef price(x): return x+1", "route"),
+        ]:
+            d = compare(old, units({"a.py": new}), ["a.py"], 5)
+            self.assertEqual(d["change_details"]["a.py#price"]["change_kind"], expected)
+
+    def test_unique_moves_skip_trivial_or_duplicate_bodies(self):
+        src = "def foo(x):\n y=x+2\n return y*x-10"
+        before = units({"a.py": src})
+        for path, name, expected in [
+            ("a.py", "bar", "renamed"),
+            ("b.py", "foo", "moved"),
+        ]:
+            after = units({path: src.replace("foo", name)})
+            result = compare(before, after, ["a.py", path], 1)["change_details"][
+                path + "#" + name
+            ]
+            self.assertEqual(result["change_kind"], expected)
+            self.assertEqual(result["moved_from"], "a.py#foo")
+        for old, new in [
+            ({"a.py": src, "c.py": src}, {"b.py": src}),
+            ({"a.py": "def foo():pass"}, {"b.py": "def foo():pass"}),
+        ]:
+            self.assertNotIn(
+                "moved_from",
+                compare(units(old), units(new), [], 5)["change_details"]["b.py#foo"],
+            )
+
+    def test_alias_and_barrels(self):
+        cfg = settings(
+            {
+                "tsconfig.json": b'{"compilerOptions":{ // comment\n "baseUrl":".", "paths":{"@/*":["src/*"],},},}'
+            }
+        )
+        files = {
+            "src/a.ts": "export function a(){} export class Service { run(){} }",
+            "src/b.ts": "export { a as call, Service as Api } from './a';",
+            "src/index.ts": "export * from './b'; export * from './cycle';",
+            "src/cycle.ts": "export * from './index';",
+            "main.ts": "import {call,Api} from '@/index'; const api = new Api(); function run(){call();api.run()}",
+        }
+        index = Index(units(files), cfg)
+        index.link()
+        self.assertEqual(
+            [b for b, *_ in index.adj["main.ts#run"]],
+            ["src/a.ts#a", "src/a.ts#Service.run"],
+        )
+        files["src/cycle.ts"] += "export { a as call } from './other'"
+        files["src/other.ts"] = "export function a(){}"
+        d = compare({}, units(files), sorted(files), 10, (None, cfg))
+        self.assertEqual(d["after"]["resolution"]["ambiguous"], 1)
+        self.assertEqual(
+            len(d["after"]["nodes"]["main.ts#run"]["ambiguous_candidates"]["1:call"]), 2
+        )
+
+    def test_boundary_and_cycle(self):
+        cfg = settings(
+            {
+                ".impact.toml": b'[modules]\nui="web/*"\ndb=["data/*"]\n[domains]\nsales="web/*"\n[[rules]]\nfrom="ui"\nforbid=["db"]'
+            }
+        )
+        original = {
+            "web/a.py": "from data.b import save\ndef run(): pass",
+            "data/b.py": "from web.a import run\ndef save():run()",
+        }
+        updated = {
+            **original,
+            "web/a.py": original["web/a.py"].replace("pass", "save()"),
+        }
+        d = compare(units(original), units(updated), ["web/a.py"], 3, (cfg, cfg))
+        self.assertEqual(d["new_cycles"], [["data/b.py#save", "web/a.py#run"]])
+        self.assertEqual(d["new_module_edges"], d["boundary_violations"])
+        self.assertEqual(d["new_module_edges"][0]["sites"][0][2], 2)
+        self.assertEqual(d["after"]["nodes"]["web/a.py#run"]["domain"], "sales")
+        self.assertEqual(d["schema"], 2)
+        d.update(base="a", head="b", project="org/repo", pr_number=12)
+        md = summary(d, {"before": "a", "after": "b"})
+        self.assertIn(
+            "/pull/12/files#diff-" + hashlib.sha256(b"web/a.py").hexdigest(), md
+        )
+        self.assertIn("#L2-L2", md)
+        self.assertIn("New cycles", md)
+        self.assertIn("Boundary violations", md)
+        for option in [
+            "--fail-on-new-cycle",
+            "--fail-on-boundary-violation",
+            "--max-modules=1",
+            "--max-risk=0",
+        ]:
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.gate(cli.arguments(["analyze", option]), d), 1)
+        self.assertEqual(
+            compare(units(updated), units(updated), [], 1, (cfg, cfg))["new_cycles"], []
+        )
+
+    def test_custom_queue(self):
+        config = settings(
+            {
+                ".impact.toml": b'[queue]\nbase="Bus"\nconstant="ID"\nlistener="OnEvent"\nmessage_suffix="Event"\nsend_methods=["dispatch"]'
+            }
+        )
+        src = b"""package example
+class Orders : Bus<OrderEvent>() {
+ companion object { const val ID = "orders" }
+}
+class Processor {
+ fun send() = queue.dispatch(OrderEvent())
+ @OnEvent(Orders.ID)
+ fun consume() = 1
+}"""
+        tree = {"app.kt": parse("app.kt", src, config["queue"])}
+        self.assertIn(
+            ("app.kt#Processor.send", "app.kt#Processor.consume", 6, "SQS orders"),
+            compare({}, tree, [], 10)["after"]["edges"],
+        )
+        self.assertFalse(
+            compare({}, tree, [], 10, (None, {"presets": {"queues": False}}))["after"][
+                "edges"
+            ]
+        )
+
+    def test_kotlin_fixture_file_is_not_a_gradle_target(self):
+        from impact_cli.check import commands
+
+        with tempfile.TemporaryDirectory() as root:
+            repo = Path(root).resolve()
+            (repo / "gradlew").write_bytes(b"")
+            (repo / "Cases.kt").write_text("fun fixture() = 1\nclass FakeStep")
+            data = {"changed_files": [], "after": {"tests": ["Cases.kt#fixture"]}}
+            self.assertEqual(commands(repo, data), [])
+            (repo / "Cases.kt").write_text(
+                "package sample\nclass Cases { @Test fun run() {} }"
+            )
+            self.assertEqual(
+                commands(repo, data), ["./gradlew test --tests sample.Cases"]
+            )
+
+    def test_scip_requires_matching_call(self):
+        try:
+            index = index_type()()
+        except ValueError as e:
+            self.skipTest(str(e))
+        symbol = "scip-python python app 1 lib/charge()."
+        definition = index.documents.add(relative_path="lib.py").occurrences.add(
+            symbol=symbol, symbol_roles=1
+        )
+        definition.range.extend([0, 4, 10])
+        caller = index.documents.add(relative_path="app.py")
+        for line in (0, 1, 2):
+            caller.occurrences.add(
+                symbol=symbol, symbol_roles=8
+            ).single_line_range.line = line
+        files = units(
+            {
+                "lib.py": "def charge(): pass",
+                "app.py": "def run(x): x.charge()\ndef ref(x): return x.charge\ndef two(x): x.charge(); x.charge()",
+            }
+        )
+        d = compare({}, files, sorted(files), 5, scip=index.SerializeToString())[
+            "after"
+        ]
+        self.assertEqual(d["edges"], [("app.py#run", "lib.py#charge", 1, "scip")])
+        self.assertEqual(d["edge_sources"], ["scip"])
+        self.assertEqual(d["nodes"]["app.py#run"]["gaps"], [])
+        self.assertEqual(d["unresolved"], 2)
+        with self.assertRaises(ValueError):
+            compare({}, files, [], 5, scip=b"broken")
+
+
+class ReviewCLI(TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.repo = Path(temp.name).resolve()
+        self.enterContext(
+            patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.repo / ".git/cache")})
+        )
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "https://github.com/owner/project.git")
+        self.src = self.repo / "api.py"
+        self.src.write_text(
+            "def price():return 1\n@app.get('/api')\ndef api():return price()"
+        )
+        self.base = self.commit()
+        self.state = self.repo / ".git/impact"
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["git", "-C", self.repo, *args], text=True
+        ).strip()
+
+    def commit(self):
+        self.git("add", "api.py")
+        self.git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=example@example.org",
+            "commit",
+            "-qm",
+            "test",
+        )
+        return self.git("rev-parse", "HEAD")
+
+    def run_cli(self, *cmd, code=0):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            try:
+                cli.main([*cmd, "--repo", str(self.repo)])
+            except SystemExit as exc:
+                self.assertEqual(exc.code, code)
+            else:
+                self.assertEqual(code, 0)
+        return out.getvalue()
+
+    def test_cache_gates_wiki_and_commands(self):
+        self.run_cli("watch", "--once")
+        self.src.write_text(self.src.read_text().replace("return 1", "return 2"))
+        with patch.object(cli, "parse", wraps=parse) as spy:
+            self.run_cli("analyze", "--max-entries", "0", code=1)
+            self.assertEqual(spy.call_count, 1)
+        path = self.state / "working/impact.json"
+        first = path.read_bytes()
+        self.run_cli("analyze", "--refresh")
+        self.assertEqual(first, path.read_bytes())
+        with sqlite3.connect(self.state / "graph.sqlite3") as db:
+            self.assertEqual(db.execute("select count(*) from units").fetchone()[0], 2)
+        data = json.loads(first)
+        self.assertEqual(data["blobs"]["api.py"], self.git("hash-object", "api.py"))
+        self.assertEqual(
+            json.loads(self.run_cli("diff", "--json"))["risk"], data["risk"]
+        )
+        self.assertIn("Where to start", self.run_cli("certify"))
+        with patch.object(cli, "open_board") as launch:
+            self.run_cli("ui")
+            launch.assert_called_once_with(path.with_name("board.html"))
+        self.run_cli("wiki", "--out", str(self.state / "map.md"))
+        self.assertIn("GET /api", (self.state / "map.md").read_text())
+        self.run_cli("analyze", "--depth", "0", "--max-entries", "20", code=2)
+        self.src.write_text("def broken(")
+        self.run_cli("analyze", "--max-risk", "99", code=2)
+
+    def test_since_last_tracks_pr_heads_and_preserves_full_diff(self):
+        self.src.write_text(self.src.read_text().replace("return 1", "return 2"))
+        prior = self.commit()
+        with patch.object(
+            cli.github, "metadata", return_value=(self.base, prior, "open")
+        ) as meta:
+            self.run_cli("pr", "44")
+            self.src.write_text(
+                self.src.read_text() + "\n@app.get('/new')\ndef second():return price()"
+            )
+            meta.return_value = (self.base, self.commit(), "open")
+            self.run_cli("pr", "44", "--since", "last")
+        d = json.loads((self.state / "pr-44/impact.json").read_text())
+        self.assertEqual(d["base"], self.base)
+        self.assertEqual(
+            d["since"],
+            {"revision": prior, "symbols": ["api.py#second"], "entries": ["GET /new"]},
+        )
+        self.assertTrue(d["change_details"]["api.py#second"]["new_since"])
+        self.assertFalse(d["change_details"]["api.py#price"]["new_since"])
