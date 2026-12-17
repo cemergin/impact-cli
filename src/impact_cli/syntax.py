@@ -176,7 +176,23 @@ def js_variables(unit, caps, functions):
                 unit.imports[key] = (src, "*")
 
 
-def js_handler(n):
+# Only fold recognized DOM properties. A library's .once or .onSuccess can
+# itself be an API, and a top-level handler has no owner to inherit its calls.
+DOM_EVENTS = frozenset(
+    """abort animationcancel animationend animationiteration animationstart
+    auxclick beforeinput beforeunload blur cancel change click close compositionend
+    compositionstart compositionupdate contextmenu copy cut dblclick drag dragend
+    dragenter dragleave dragover dragstart drop error focus focusin focusout input
+    invalid keydown keypress keyup load message mousedown mouseenter mouseleave
+    mousemove mouseout mouseover mouseup paste pointercancel pointerdown pointerenter
+    pointerleave pointermove pointerout pointerover pointerup reset resize scroll
+    scrollend select selectionchange submit toggle beforetoggle touchcancel touchend touchmove touchstart
+    transitionend unload wheel loadstart loadedmetadata loadeddata play playing pause
+    progress timeupdate volumechange waiting ended online offline popstate hashchange""".split()
+)
+
+
+def js_handler(n, functions):
     p = n.parent
     if p.type in (
         "variable_declarator",
@@ -186,7 +202,16 @@ def js_handler(n):
     ):
         return text(field(p, "name") or field(p, "key") or field(p, "property"))
     if p.type == "assignment_expression":
-        target = text(field(p, "left"))
+        left = field(p, "left")
+        prop = text(field(left, "property")) if left else ""
+        if (
+            n.type == "arrow_function"
+            and prop.startswith("on")
+            and prop[2:] in DOM_EVENTS
+            and ancestor(n, functions)
+        ):
+            return ""
+        target = text(left)
         return "default" if target == "module.exports" else target.split(".")[-1]
     if p.type == "export_statement":
         return "default"
@@ -400,7 +425,7 @@ def parse_tree(unit, data, queue):
     ]
     for n in sorted(decls, key=lambda a: a.start_byte):
         name = (
-            js_handler(n)
+            js_handler(n, funcs)
             if n.type in ("arrow_function", "function_expression")
             else text(field(n, "name"))
         )

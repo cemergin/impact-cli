@@ -136,9 +136,68 @@ const cols=moduleColumns(nodes,edges);
 assert.deepEqual(cols.map(col=>col.map(n=>n.id)),[['one','four'],['two'],['three']]);
 assert.deepEqual(moduleColumns(nodes,edges),cols);
 assert.deepEqual(moduleColumns(nodes,[]),[nodes]);
+assert.deepEqual(moduleColumns(nodes,edges.concat([
+  {source:'missing',target:'one'},{source:'four',target:'missing'}
+])),cols);
+const $=()=>({hidden:false}),matchMedia=()=>({matches:false});
+const grid={clientWidth:900,classList:{contains:()=>false},getBoundingClientRect:()=>({})};
+moduleDrawing={grid,svg:{replaceChildren(){}},buttons:new Map(),links:[[edges[0],{}]]};
+drawModuleMap();
 """
         subprocess.run(
             ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_board_prompts_and_quality_in_minimal_report(self):
+        root = Path(__file__).parents[1] / "src/impact_cli"
+        scripts = "\n".join(
+            (root / path).read_text() for path in ("walkthrough.js", "prompt.js")
+        )
+        template = dict(
+            intents={"explain": "Explain", "review": "Review", "tests": "Test"},
+            guidance="Safety",
+            questions="Questions",
+        )
+        setup = """
+const assert=require('node:assert/strict'),patches=new Map();
+const side={nodes:{a:{},b:{}},edges:[['a','b',9,'local']],entries:[],test_callers:{},
+  direct_calls:{a:[['b',9,'local'],['b',3,'local'],['c',11,'local']]},
+  call_targets:{c:{path:'lib.js',line:2,last:5}}};
+const report={base:'a',head:'b',before:{...side,direct_calls:{}},after:side,
+  changes:{a:'edited',b:'added'},reading_order:['b','a'],changed_files:[]};
+let structure, moduleSide='after';
+const labels=[], $=()=>({}),put=(p,tag,text)=>{labels.push(text);return {}};
+"""
+        harness = """
+assert.equal(focusKey,'b');
+assert.match(symbolPrompt('missing'),/Details unavailable/);
+assert.ok(symbolPrompt('c').includes('a (L11)'));
+assert.ok(symbolPrompt('b').includes('Called by (1)** a (L3, L9)'));
+assert.ok(!symbolPrompt('b','before').includes('L3'));
+structure={module_graph:{after:{}}};
+assert.ok(modulePrompt(null,{tests:2}).includes('\\n- 2 distinct test callers'));
+for(const intent of ['explain','review','tests']){
+  const text=formatPrompt('body',intent);
+  assert.equal(text.split('\\n')[0],promptTemplate.intents[intent]);
+  assert.equal(text.includes('Questions'),intent==='explain');
+  assert.ok(text.includes('Safety'));
+}
+qualityPanel({before:{},after:{},mutations:[],ranking:[
+  {before:37.591,crap:45.261},{before:null,crap:35},{before:null,crap:null,cc:4}
+]});
+assert.ok(labels.some(s=>s.includes('37.59 → 45.26')));
+assert.ok(labels.some(s=>s.includes('35.00')));
+assert.ok(labels.some(s=>s.includes('CC only 4')));
+assert.ok(labels.some(s=>s.includes('Lower is better')));
+"""
+        subprocess.run(
+            ["node", "-"],
+            input=setup
+            + scripts.replace("/*PROMPT_TEMPLATE*/", json.dumps(template))
+            + harness,
+            text=True,
+            check=True,
         )
 
     def test_added_removed_and_no_newline(self):

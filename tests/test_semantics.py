@@ -13,6 +13,7 @@ from impact_cli import cli
 from impact_cli.config import settings
 from impact_cli.graph import compare, Index
 from impact_cli.render import summary
+from impact_cli.prompt import overview
 from impact_cli.syntax import parse
 from impact_cli.scip_backend import index_type
 
@@ -22,6 +23,93 @@ def units(files):
 
 
 class Semantics(TestCase):
+    def test_review_order_uses_production_callers_and_changed_links(self):
+        old = """def z_api(): pass
+def wiring(): pass
+def hot(): return 0
+def first(): hot(); hot()
+def second(): hot()
+"""
+        new = (
+            old.replace("z_api()", "z_api(x)")
+            .replace("wiring(): pass", "wiring(): aaa(); bbb(); bbb()")
+            .replace("return 0", "return 1")
+            + "def aaa(): pass\ndef bbb(): pass\n"
+        )
+        before = units({"a.py": old})
+        after = units(
+            {"a.py": new, "test_a.py": "from a import z_api\ndef test_api(): z_api(1)"}
+        )
+        data = compare(before, after, sorted(after), 0)
+        details = data["change_details"]
+        self.assertEqual(details["a.py#hot"]["fan_in"], 2)
+        self.assertEqual(details["a.py#wiring"]["call_delta_count"], 2)
+        self.assertFalse(details["a.py#aaa"]["contract_changed"])
+        self.assertTrue(details["a.py#z_api"]["contract_changed"])
+        self.assertEqual(
+            data["reading_order"],
+            ["a.py#z_api", "a.py#wiring", "a.py#hot", "a.py#aaa", "a.py#bbb"],
+        )
+        self.assertEqual(details["test_a.py#test_api"]["risk"], 0)
+        self.assertTrue(details["a.py#z_api"]["candidate_test"])
+        self.assertEqual(details["a.py#z_api"]["fan_in"], 0)
+        self.assertEqual(details["a.py#hot"]["risk"], 14)
+        self.assertEqual(details["a.py#wiring"]["risk"], 14)
+        self.assertEqual(
+            data["reading_order"],
+            compare(before, dict(reversed(after.items())), sorted(after), 0)[
+                "reading_order"
+            ],
+        )
+        data.update(base="a", head="b")
+        comment = summary(data, {"before": "x", "after": "y"})
+        self.assertIn("z_api", comment.split("### Where to start")[1].split("- [ ]")[1])
+        self.assertIn(
+            "a.py#z_api", overview(data).split("## Where to start")[1].splitlines()[1]
+        )
+
+    def test_entry_contract_and_removed_callers_are_preserved(self):
+        before = units({"a.py": "def old(): pass\ndef gone(): old()"})
+        after = units(
+            {"a.py": "@app.get('/new')\ndef route(): pass\ndef helper(): pass"}
+        )
+        data = compare(before, after, ["a.py"], 20)
+        details = data["change_details"]
+        self.assertTrue(details["a.py#route"]["contract_changed"])
+        self.assertTrue(details["a.py#old"]["contract_changed"])
+        self.assertEqual(details["a.py#old"]["fan_in"], 1)
+        self.assertEqual(data["reading_order"][:2], ["a.py#route", "a.py#helper"])
+
+    def test_inline_event_arrows_keep_enclosing_call_sites(self):
+        for path in ("app.js", "app.ts", "app.tsx"):
+            with self.subTest(path):
+                before = """function save() { return 1 }
+function bind(btn) {
+  btn.onclick = () => {};
+  btn.onchange = () => {};
+  btn.ontoggle = () => {};
+  btn.once = () => {};
+  btn.onSuccess = () => {};
+}
+window.onclick = () => save();
+"""
+                after = before.replace("() => {}", "() => save()", 2).replace(
+                    "return 1", "return 2"
+                )
+                data = compare(units({path: before}), units({path: after}), [path], 20)
+                bind, save = path + "#bind", path + "#save"
+                self.assertEqual(set(data["changes"]), {bind, save})
+                self.assertEqual(
+                    data["after"]["direct_calls"][bind],
+                    [(save, 3, "local"), (save, 4, "local")],
+                )
+                self.assertEqual(data["after"]["diff_calls"][path][3][0][-1], save)
+                self.assertIn(path + "#onclick", data["after"]["nodes"])
+                self.assertEqual(
+                    {f.name for f in parse(path, after.encode()).functions},
+                    {"save", "bind", "onclick", "once", "onSuccess"},
+                )
+
     def test_formatting_and_signature(self):
         for path, old, new in [
             (

@@ -69,7 +69,7 @@ const edgeOrder=(a,b)=>Number(!!b.is_violation)-Number(!!a.is_violation)||Number
 // Longest forward paths in DFS order. Back edges are drawn above the cards.
 function moduleColumns(nodes,edges){
   const adj=new Map(nodes.map(n=>[n.id,[]])),rank=new Map(nodes.map(n=>[n.id,0]));
-  for(const e of edges)if(e.source!==e.target)adj.get(e.source).push(e.target);
+  for(const e of edges)if(e.source!==e.target&&adj.has(e.target))adj.get(e.source)?.push(e.target);
   const visited=new Set(),order=[];
   for(const node of nodes){
     const stack=[[node.id,false]];
@@ -124,6 +124,7 @@ function drawModuleMap(){
   let lane=0;
   for(const [edge,pill] of links){
     const a=positions.get(edge.source),b=positions.get(edge.target);
+    if(!a||!b)continue;
     const direct=b.left>a.right&&b.left-a.right<120;
     let d,x,y,arrow;
     if(direct){
@@ -152,7 +153,7 @@ function drawModuleMap(){
 function architecture(parent,g,nodes){
   const head=put(parent,'div','','storyTop');
   put(head,'h2','Module dependencies');
-  put(head,'small',plural(g.edges.length,'link'));
+  const count=put(head,'small','');
   put(head,'span','','spacer');
   if(g.test_edges.length){
     const label=put(head,'label','','coverageToggle'),box=put(label,'input','');
@@ -160,7 +161,9 @@ function architecture(parent,g,nodes){
     box.onchange=()=>{coverageOn=box.checked;selectedEdge=null;showModules()};
   }
   const visible=nodes.filter(n=>n.role==='code'||coverageOn&&n.role==='tests');
-  const edges=coverageOn?g.edges.concat(g.test_edges):g.edges;
+  const ids=new Set(visible.map(n=>n.id));
+  const edges=(coverageOn?g.edges.concat(g.test_edges):g.edges).filter(e=>ids.has(e.source)&&ids.has(e.target));
+  count.textContent=plural(edges.length,'link');
   const linked=new Set(edges.flatMap(e=>[e.source,e.target]));
   const compact=visible.length>4&&edges.length>0;
   const standalone=compact?visible.filter(n=>!linked.has(n.id)):[];
@@ -325,7 +328,7 @@ function inspectModule(parent,n,g){
   }
   put(parent,'p',[n.manifest,n.files_changed+'/'+n.files_total+' files changed','Risk '+n.risk_max+'/100',n.entries_count+' entry points',plural(n.covered_by_tests,'candidate test')].filter(Boolean).join(' · '),'note');
   const links=g.edges.filter(e=>e.source===n.id||e.target===n.id).sort(edgeOrder);
-  const edits=keys.filter(k=>priorities.has(k)).sort(reviewSort);
+  const edits=keys.filter(k=>Object.hasOwn(report.changes,k)).sort(reviewSort);
   const entries=sideGraph.entries.filter(e=>sideGraph.nodes[e.path[0]].structure_module===n.id);
   const tabs=put(parent,'div','','evidenceTabs'),body=put(parent,'div','','moduleBody');
   function showTab(name){

@@ -3,7 +3,7 @@ const oldSide=report.before, newSide=report.after;
 const keyOrder=(a,b)=>a<b?-1:a>b?1:0;
 const plural=(n,unit)=>n+' '+unit+(n===1?'':'s');
 const filename=path=>path.split('/').pop();
-const reviewNode=k=>newSide.nodes[k]||oldSide.nodes[k]||newSide.call_targets?.[k]||oldSide.call_targets?.[k]||report.structure?.module_graph.after.site_nodes?.[k]||report.structure?.module_graph.before.site_nodes?.[k];
+const reviewNode=k=>newSide.nodes[k]||oldSide.nodes[k]||newSide.call_targets?.[k]||oldSide.call_targets?.[k]||report.structure?.module_graph?.after?.site_nodes?.[k]||report.structure?.module_graph?.before?.site_nodes?.[k];
 const changeName={body:'Body edited',signature:'Signature edited','signature+body':'Signature & body',route:'Route edited',added:'Added',removed:'Removed',relinked:'Calls changed',moved:'Moved',renamed:'Renamed',edited:'Edited',context:'Unchanged'};
 const statusMark={added:'+',edited:'~',removed:'−',relinked:'↝',context:'·'};
 const method=k=>reviewNode(k)?.label||k.slice(k.lastIndexOf('#')+1);
@@ -91,17 +91,12 @@ function reviewPaths(key){
   paths.sort((a,b)=>Number(!a.status)-Number(!b.status)||a.steps.length-b.steps.length||keyOrder(a.name,b.name));
   return {paths,tests:newSide.nodes[key]?current.tests:prior.tests};
 }
-function priority(key){
-  const delta=report.call_deltas[key],d=report.change_details?.[key];
-  return [delta?delta.added.length+delta.removed.length:0,d?.entries_reaching||0,d?.risk||0];
-}
-const priorities=new Map(Object.keys(report.changes).map(k=>[k,priority(k)]));
+const priorities=new Map((report.reading_order||[]).map((k,i)=>[k,i]));
 function reviewSort(a,b){
-  const x=priorities.get(a),y=priorities.get(b);
-  return y[0]-x[0]||y[1]-x[1]||y[2]-x[2]||keyOrder(a,b);
+  return (priorities.get(a)??priorities.size)-(priorities.get(b)??priorities.size)||keyOrder(a,b);
 }
 const groups={Code:[],Tests:[],Files:report.changed_files.slice().sort(keyOrder)};
-for(const k of [...priorities.keys()].sort(reviewSort))groups[reviewNode(k).test?'Tests':'Code'].push(k);
+for(const k of Object.keys(report.changes).sort(reviewSort))groups[reviewNode(k).test?'Tests':'Code'].push(k);
 let category=groups.Code.length?'Code':groups.Tests.length?'Tests':'Files';
 let focusKey=groups[category][0]||null,focusFile=category==='Files'?focusKey:null;
 if(focusFile)focusKey=null;
@@ -281,7 +276,7 @@ function renderStory(){
     put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);promptButton(row,()=>filePrompt(focusFile));
 
     put(story,'p',focusFile,'filePath');
-    const keys=[...priorities.keys()].filter(k=>reviewNode(k).path===focusFile);
+    const keys=Object.keys(report.changes).filter(k=>reviewNode(k).path===focusFile).sort(reviewSort);
     if(!keys.length)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
     for(const k of keys)put(story,'button',method(k),'fileMethod').onclick=()=>choose(k);
     previewDiff($('evidence'),focusFile,null);return;
@@ -456,6 +451,7 @@ function qualityPanel(q){
   const label=put(box,'summary','Quality drift · '+(q.added+q.deleted)+' lines of churn');
   if(killed+survived)put(label,'span',' · '+killed+'/'+(killed+survived)+' mutants killed');
   const panel=put(box,'div','','qualityBody');
+  put(panel,'p','Lower is better for erosion, verbosity and CRAP1. Erosion tracks the share of complex code. CRAP1 rises with complexity and untested branches.','qualityLegend');
   const percent=x=>x==null?'—':(100*x).toFixed(2)+'%';
   put(panel,'p','Production source · +'+q.added+' / −'+q.deleted+' · net '+(q.added-q.deleted)+' · '+plural(q.python_files,'changed Python file'));
   for(const metric of ['erosion','verbosity']){
@@ -465,7 +461,7 @@ function qualityPanel(q){
   if(q.ranking.length)put(panel,'h3','Changed functions · CRAP1');
   for(const r of q.ranking){
     const id=r.path+'#'+r.function;
-    const title=r.path+':'+r.line+' · '+r.function+' · '+(r.crap===null?'CC only '+r.cc:(r.before===null?'':r.before+' → ')+r.crap);
+    const title=r.path+':'+r.line+' · '+r.function+' · '+(r.crap===null?'CC only '+r.cc:(r.before===null?'':r.before.toFixed(2)+' → ')+r.crap.toFixed(2));
     if(reviewNode(id))put(panel,'button',title,'textAction').onclick=()=>{box.open=false;setWalk(true);choose(id)};
     else put(panel,'p',title);
   }

@@ -40,7 +40,19 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 
 `changes` retains the coarse added, removed, edited or relinked status for each key so each side stays navigable. `change_details` adds body, signature, signature+body, route and move information. Unique bodies with at least ten tokens or Python AST nodes can pair a deleted symbol with an addition under the same name elsewhere, or a new name in the same file and owner. Check `moved_from` on the destination. The old key remains visible in Before. Do not add these counts to the coarse totals.
 
-`reading_order` follows changed dependencies before their callers where possible. The risk score is a review heuristic. Each symbol gets ten points per reachable binding up to 40, ten per additional module up to 30, twenty for a detected contract change and ten if no mapped test caller reaches it. Test symbols score zero. The report uses the highest individual score. Candidate test links describe static reachability. `impact check` is a separate execution step.
+**Where to start** uses `reading_order` in the board, PR comment, and review prompt. It ranks production symbols in the proposed revision first, then removed symbols. Each group sorts by descending risk, changed outgoing links, and distinct incoming callers, with the symbol key as a stable final tie-breaker. The call map still shows dependency paths.
+
+| Risk signal | Points |
+| --- | --- |
+| Reachable entry bindings and additional modules | 10 per binding up to 40, plus 10 per additional module up to 30 |
+| Contract change | 20 for an edited signature or route, a rename, a removal, or a new entry binding. A new helper alone earns no contract points. |
+| No mapped test caller | 10 |
+| `fan_in` | 2 per distinct direct production caller up to 10. Excludes self-calls and uses the full index, independent of display depth. |
+| `call_delta_count` | 2 per gained or lost outgoing link for existing symbols, 1 per outgoing link on an added or removed symbol, up to 10. Multiple sites with the same target and resolution kind count once. |
+
+The score is capped at 100. Tests score zero. The report uses the highest individual score, including removals. Candidate test links describe static reachability. `impact check` is a separate execution step.
+
+For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. This represents possible behavior after the event fires. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
 
 `new_module_edges` gives the source and target modules and sites, including one-based lines. `new_cycles` lists newly observed production strongly connected components of size greater than one that touch a changed symbol. Boundary checks report forbidden new module pairs or existing pairs with an edited caller. Cycles, module dependencies and boundaries are computed on the full resolved production graphs before the display depth limit. The map caps layout at 700 cards and 2,000 connections and reports omissions. Inline previews cover supported UTF-8 source up to 2 MB per file and 8 MB of patches per report. Code stays in the HTML. The JSON includes hunk locations, fingerprints and conditional hints.
 

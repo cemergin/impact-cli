@@ -8,7 +8,11 @@ function promptList(name,items,limit=10){
   return '- **'+name+' ('+items.length+')** '+(items.slice(0,limit).map(promptText).join(', ')||'None detected')+(more>0?' … (+'+more+' more)':'');
 }
 function promptMarkdown(parts){
-  return [promptTemplate.intro,promptTemplate.guidance,'## Change','- **Revisions** '+promptText(report.base.slice(0,12))+' → '+promptText(report.head.slice(0,12)),...parts,promptTemplate.questions].join('\n');
+  return ['## Change','- **Revisions** '+promptText(report.base.slice(0,12))+' → '+promptText(report.head.slice(0,12)),...parts].join('\n');
+}
+function formatPrompt(body,intent){
+  const text=[promptTemplate.intents[intent],promptTemplate.guidance,body].join('\n');
+  return intent==='explain'?text+'\n\n'+promptTemplate.questions:text;
 }
 function promptDiff(path,key){
   const patch=patches.get(path);
@@ -41,12 +45,18 @@ function promptDiff(path,key){
   const fence='\x60'.repeat(longest+1);
   return '## Diff · '+promptText(path)+'\n'+fence+'diff\n'+body+'\n'+fence+(rows.length>limit||raw.length>32000?'\nDiff truncated. Inspect the full location above in the checkout.':'');
 }
-function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[key]||structure?.module_graph.after.site_nodes?.[key]?'after':'before'){
+function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[key]||structure?.module_graph?.after?.site_nodes?.[key]?'after':'before'){
   const g=report[revision],index=revision==='after'?proposed:original;
-  const n=g.nodes[key]||g.call_targets?.[key]||structure.module_graph[revision].site_nodes[key];
-  const delta=report.call_deltas[key],redirect=report.indirect_calls?.[key]||{};
+  const n=g.nodes[key]||g.call_targets?.[key]||structure?.module_graph?.[revision]?.site_nodes?.[key];
+  if(!n)return promptMarkdown(['- **Symbol** '+promptText(key)+' · Details unavailable']);
+  const delta=report.call_deltas?.[key],redirect=report.indirect_calls?.[key]||{};
   const {paths,tests}=pathsTo(index,key);
-  const callers=g.edges.filter(e=>e[1]===key).map(([a,,line])=>a+' (L'+line+')');
+  const callers=[];
+  for(const [caller,link] of index.incoming.get(key)||[]){
+    if(g.nodes[caller]?.test&&!n.test)continue;
+    const sites=[...link.sites].sort((a,b)=>a-b);
+    callers.push(caller+' (L'+sites.join(', L')+')');
+  }
   const calls=g.direct_calls?.[key]||g.edges.filter(e=>e[0]===key).map(e=>e.slice(1));
   return promptMarkdown([
     '- **Symbol** '+promptText(key)+' · '+(n.change_kind||n.change||'context')+' · Risk '+(n.risk||0)+'/100',
@@ -70,7 +80,7 @@ function modulePrompt(n,edge){
   const g=structure.module_graph[moduleSide];
   if(edge)return promptMarkdown([
     '- **Boundary** '+promptText(edge.source+'->'+edge.target)+' · '+moduleSide+' · '+edge.calls+' calls',
-    edge.tests!==undefined?edge.tests+' distinct test callers':'- New link '+(edge.is_new?'True':'False')+' · Rule violation '+(edge.is_violation?'True':'False')+' · Removed '+(edge.is_removed?'True':'False'),
+    edge.tests!==undefined?'- '+edge.tests+' distinct test callers':'- New link '+(edge.is_new?'True':'False')+' · Rule violation '+(edge.is_violation?'True':'False')+' · Removed '+(edge.is_removed?'True':'False'),
     ...(edge.sites||[]).map(([a,b,line,via])=>'- '+promptText(a)+' → '+promptText(b)+' · L'+line+' · '+promptText(via)),
     'Explain this coupling. Does it belong here? Suggest how to decouple it if needed.'
   ]);
@@ -94,12 +104,20 @@ async function copyPrompt(text){
   return false;
 }
 function promptButton(parent,generate,label='Copy AI prompt'){
-  const button=put(parent,'button',label,'promptButton');
+  const group=put(parent,'div','','promptGroup');
+  const button=put(group,'button',label,'promptButton');
+  const intent=put(group,'select','','promptMode');
+  intent.setAttribute('aria-label',label+' mode');
+  for(const key of Object.keys(promptTemplate.intents)){
+    put(intent,'option',key[0].toUpperCase()+key.slice(1)).value=key;
+  }
+  intent.value='explain';
+  intent.onchange=()=>{button.textContent=label};
   button.setAttribute('aria-live','polite');
   button.title='Copy Markdown for a coding agent. Review local source before sharing.';
   let reset;
   button.onclick=async()=>{
-    if(await copyPrompt(generate())){
+    if(await copyPrompt(formatPrompt(generate(),intent.value))){
       clearTimeout(reset);button.textContent='Copied prompt ✓';
       reset=setTimeout(()=>button.textContent=label,1800);
     }
