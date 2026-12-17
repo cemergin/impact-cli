@@ -18,6 +18,10 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
+- Explore changed folders, package dependencies and unmapped files in the board, the structure query and the wiki. Follow resolved calls to changed methods directly from highlighted diffs.
+
+- Open a PR in a focused review showing the title, production and test changes, direct call additions and removals, entry paths and inline diffs. Keep revision switching in the full map. Identify former direct calls that now pass through a helper.
+- Hide individual Call map levels and restore them without losing the current trace or filters.
 - Explore a multi-level map with filtering, shortest-path tracing, risk-ranked reading order, test commands and offline Git hunks.
 - Cache parsed facts in SQLite, watch local changes and compare PR passes. Export a Markdown map and inspect a structural diff or review certificate.
 - Detect new dependencies, boundary violations, cycles and historical co-changes. Run targeted checks with authenticated receipts and configurable CI gates.

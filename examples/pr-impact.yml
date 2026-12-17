@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: cemergin/impact-cli
-          token: ${{ secrets.IMPACT_CLI_READ_TOKEN }}
           ref: REPLACE_WITH_FULL_TRUSTED_CLI_COMMIT_SHA
           persist-credentials: false
           path: tool

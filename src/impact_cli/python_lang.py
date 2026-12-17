@@ -145,5 +145,14 @@ def parse_python(unit, data):
                     if isinstance(c, ast.Call):
                         target = dotted(c.func)
                         f.calls.append((target, c.lineno))
+                        if target:
+                            f.call_spans.append(
+                                (
+                                    target,
+                                    c.lineno,
+                                    c.func.end_lineno,
+                                    c.func.end_col_offset,
+                                )
+                            )
 
     visit(tree.body)

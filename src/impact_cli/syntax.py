@@ -456,6 +456,8 @@ def parse_tree(unit, data, queue):
         target = text(callee).replace("?.", ".").strip()
         if re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", target):
             fn.calls.append((target, at(n)))
+            row, column = callee.end_point
+            fn.call_spans.append((target, at(n), row + 1, column))
             if kt and target.endswith(methods):
                 msg = re.search(rf"\(\s*(?:message\s*=\s*)?(\w+{suffix})\s*\(", text(n))
                 if msg:

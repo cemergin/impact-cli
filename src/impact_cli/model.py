@@ -16,6 +16,7 @@ class Symbol:
     digest: str
     signature: str = ""
     calls: list = field(default_factory=list)
+    call_spans: list = field(default_factory=list)
     types: dict = field(default_factory=dict)
     routes: list = field(default_factory=list)
     publishes: list = field(default_factory=list)

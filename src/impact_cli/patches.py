@@ -82,6 +82,8 @@ def patches(pairs):
         proc = subprocess.run(command, cwd=root, capture_output=True)
         if proc.returncode not in (0, 1):
             proc.check_returncode()
+    from .highlight import highlight
+
     budget = MAX_PATCH_BYTES
     blocks = re.split(rb"(?m)^diff --git old/(\d+) new/\d+\n", proc.stdout)
     if len(blocks) != 1 + 2 * len(files):
@@ -97,4 +99,6 @@ def patches(pairs):
             result[path] = parse_patch(
                 line + "\n" for line in part.decode().split("\n") if line
             )
+            if colors := highlight(path, pairs[path], result[path]["hunks"]):
+                result[path]["colors"] = colors
     return result

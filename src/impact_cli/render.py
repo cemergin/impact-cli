@@ -240,6 +240,26 @@ def certificate(data):
             f"- [ ] `{safe(node['label'])}` · {d['change_kind']} · risk {d['risk']} · {d['entries_reaching']} bindings"
             + (" · check coverage" if not d["candidate_test"] else "")
         )
+    structure = data.get("structure")
+    if structure and len(data["changed_files"]) >= 2:
+        from .structure import tree_lines
+
+        scope = structure["containment"]
+        lines.extend(
+            [
+                "",
+                "### Affected structure",
+                f"{scope['scope']} · {len(scope['touched_modules'])} production modules",
+            ]
+        )
+        folders = tree_lines(structure["after"])
+        if folders:
+            lines.extend(["```text", *(safe(row) for row in folders), "```"])
+        deleted = sorted(
+            set(structure["files"]["before"]) - set(structure["files"]["after"])
+        )
+        for path in deleted[:3]:
+            lines.append(f"- Removed `{safe(path)}`")
     for field, title in [
         ("boundary_violations", "Boundary violations"),
         ("new_module_edges", "New dependencies"),
@@ -457,7 +477,11 @@ def report_files(data, patches=None):
         files[key + ".mmd"] = mmd.encode("utf8")
         files[key + ".png"] = resvg_py.svg_to_bytes(svg_string=svg, zoom=2)
     tpl = Path(__file__).with_name("board.html").read_text(encoding="utf8")
-    for asset in ("map", "diff", "review"):
+    tpl = tpl.replace(
+        "/*walkthrough.css*/",
+        Path(__file__).with_name("walkthrough.css").read_text(encoding="utf8"),
+    )
+    for asset in ("map", "diff", "review", "walkthrough", "structure"):
         tpl = tpl.replace(
             f"/*{asset}*/",
             Path(__file__).with_name(asset + ".js").read_text(encoding="utf8"),

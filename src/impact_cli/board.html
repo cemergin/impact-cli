@@ -58,7 +58,25 @@ aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 .changedWire{stroke:#bd7219;stroke-width:2.8}
 .feedback{stroke-dasharray:6 5}
 .wire.lit{stroke:#205fba;stroke-width:3}
-.level{position:absolute;top:19px;font:600 12px ui-monospace,monospace;letter-spacing:1px;color:#607489}
+#mapStage{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column}
+#levels{height:43px;flex:none;position:relative;overflow:clip;background:#fff;border-bottom:1px solid var(--border)}
+.level{display:flex;align-items:center;justify-content:space-between;gap:5px;position:absolute;top:6px;transform:translateX(-50%);height:30px;padding:0 9px;background:#f5f7fb;border-color:transparent;color:#52647a;font-size:12px;font-weight:600;white-space:nowrap}
+.level b{font:600 12px var(--code)}
+.level span{margin-right:auto}
+.level i{display:flex;align-items:center;gap:5px;font-style:normal}
+.level svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.level:hover,.level[aria-pressed=true],#restoreLevels{color:#4939ca;background:#f0efff;border-color:#d9d5ff}
+.level.narrow{padding:0 3px;justify-content:center;gap:3px}
+.level.narrow span,.level.narrow i,.level.tiny svg{display:none}
+.level.tiny{padding:0}
+.level.tiny b{font-size:10px;letter-spacing:-.4px}
+.level[aria-pressed=true]{border-style:dashed}
+.level[aria-pressed=false] .slash{display:none}
+#levels.packed{display:flex;align-items:center;gap:4px;padding:0 8px;overflow-x:auto;scrollbar-width:thin}
+#levels.packed .level{position:static;transform:none;flex:none}
+#paper .card.folded{width:12px;height:12px;border:2px solid #8478d4;box-shadow:0 0 0 3px #f6f8fb;background:#f0efff;border-radius:50%}
+.folded>*{display:none}
+#paper .folded.chosen{background:#5546d9}
 #mini{position:absolute;bottom:14px;left:14px;width:190px;height:88px;border:1px solid #c8d4e2;box-shadow:0 3px 15px #203f5e18;background:#fffffff5;border-radius:9px;cursor:crosshair;padding:5px;touch-action:none}
 #mapCount{position:absolute;left:14px;top:12px;background:#fffffff5;border:1px solid var(--line);padding:6px 10px;border-radius:7px;font:600 12px system-ui;color:#455e77;pointer-events:none}
 #list button{background:#fff;padding:8px 10px;border-radius:7px}
@@ -101,18 +119,43 @@ aside{width:310px;background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 .reviewLink small{display:block;font-size:11px;color:#52687d}
 #inspect code{display:block;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace}
 #inspect a{display:inline-block;padding:7px;color:#21568d}
+/*walkthrough.css*/
 </style>
-<header><h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6H12V18H19 M12 6H19" fill="none" stroke="white" stroke-width="1.8"/><g fill="white"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="6" r="3"/><circle cx="19" cy="18" r="3"/></g></svg>Change impact</h1>
-<div class="segment"><button id="before">Before</button><button id="after">After</button></div>
-<div class="segment"><button id="home">Call map</button><button id="compact">Compact</button></div>
-<button id="trace" title="Pick two cards to trace shortest call paths">Trace path</button>
+<header id="top">
+<div class="brand"><svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#5546d9"/><g stroke="white" stroke-width="1.9" fill="none" stroke-linecap="round"><path d="M8 9v12m0-6h5q4 0 4-4V8m-4 7q4 0 4 4v2h5"/><circle fill="white" cx="8" cy="9" r="1.8"/><circle fill="white" cx="17" cy="8" r="1.8"/><circle fill="white" cx="22" cy="21" r="1.8"/></g></svg>Impact</div>
+<div id="project"></div>
+<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
 <span class="spacer"></span><small id="refs"></small>
-<button id="openDiff">Code diff <span id="diffCount"></span></button>
+<button id="openDiff"><svg viewBox="0 0 20 20"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Code diff <span id="diffCount"></span></button>
 </header>
-<main><div id="viewport"><div id="paper"></div><svg id="mini" aria-label="Map navigator"></svg><span id="mapCount"></span></div>
+<section id="walk" aria-label="Change review">
+<div id="intro"><h1 id="prTitle"></h1><div id="metrics"></div></div>
+<section id="modulePane" aria-label="Module dependencies" hidden>
+<nav id="moduleRail" aria-label="Repository modules"><div class="segment" id="moduleSides"></div><input id="moduleSearch" type="search" placeholder="Find a module…" aria-label="Find a module"><div id="moduleList"></div></nav>
+<section id="moduleDetail" aria-label="Selected module"></section></section>
+<div id="workspace">
+<button id="railToggle" aria-controls="rail" aria-expanded="false">Browse changes</button>
+<nav id="rail" aria-label="Changes">
+<div id="railTabs" class="switcher"></div>
+<label class="find"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="findChange" placeholder="Filter changes…" aria-label="Filter changes"><kbd>/</kbd></label>
+<div id="fileModes" hidden></div><div id="changeList"></div>
+</nav>
+<section id="focusPane" aria-label="Selected change" tabindex="-1">
+<div id="story"></div><div id="evidence"></div>
+</section>
+</div>
+</section>
+<div id="mapTools" hidden>
+<div class="segment"><button id="before">Before</button><button id="after">After</button></div>
+<button id="compact">Compact</button>
+<button id="trace" title="Pick two cards to trace shortest call paths">Trace path</button>
+<button id="restoreLevels" hidden>Show all levels</button>
+<span class="spacer"></span><button id="reviewSelected">Review change</button>
+</div>
+<main hidden><div id="mapStage"><nav id="levels" aria-label="Call map levels"></nav><div id="viewport"><div id="paper"></div><svg id="mini" aria-label="Map navigator"></svg><span id="mapCount"></span></div></div>
 <aside><div id="inspect"></div><h3>Explore symbols</h3><input id="search" placeholder="Search a method, file or route" aria-label="Search symbols">
 <div id="filters"></div><div class="row"><small id="matchCount"></small><button id="resetFilters">Reset</button></div><div id="list"></div></aside></main>
-<footer><span id="status"></span><div class="row"><span class="muted">Compact exports</span><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></div>
+<footer hidden><span id="status"></span><div class="row"><span class="muted">Compact exports</span><button id="save">↓ Mermaid</button><button id="image">↓ PNG</button></div>
 <div class="row"><button id="minus" aria-label="Zoom out">−</button><small id="scale"></small><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit all</button><button id="read">Read</button></div></footer>
 <dialog id="diff" aria-label="Code diff">
 <div class="diffTop"><h2>Code diff</h2><small id="diffRefs"></small><span class="spacer"></span>
@@ -129,8 +172,11 @@ let mode='map', side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
 /*map*/
 /*diff*/
 /*review*/
-function transform(){updateMini();paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
-function fit(){zoom=Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h);x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
+/*walkthrough*/
+/*structure*/
+function transform(){updateLevels();updateMini();paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
+function fitScale(){return Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h)}
+function fit(){zoom=fitScale();x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
 function scale(f,a=canvas.clientWidth/2,b=canvas.clientHeight/2){let n=Math.min(3,Math.max(.05,zoom*f));x=a-(a-x)*n/zoom;y=b-(b-y)*n/zoom;zoom=n;transform()}
 function testList(parent,keys){
  if(!keys.length)return;
@@ -154,6 +200,7 @@ function overview(key){
  resetTrace();
  $('home').classList.toggle('on',mode==='map');$('compact').classList.toggle('on',mode==='compact');
  mini.hidden=true;$('mapCount').hidden=mode!=='map';
+ levelBar.hidden=mode!=='map';$('restoreLevels').hidden=true;
  if(mode==='compact')paper.innerHTML=svgs[key];
  for(let name of ['before','after'])$(name).classList.toggle('on',side===name);
  if(mode==='compact'){
@@ -202,8 +249,8 @@ function explore(k){
  selected=k;info.replaceChildren();const n=graph.nodes[k];
  if(mode==='map'&&!cards.has(k))mode='neighbors';
  if(mode==='map')trace(k);
- else {paper.replaceChildren();mini.hidden=true;$('mapCount').hidden=true;$('home').classList.remove('on');$('compact').classList.remove('on')}
- put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+n.module+' · '+n.domain);
+ else {paper.replaceChildren();mini.hidden=true;$('mapCount').hidden=levelBar.hidden=$('restoreLevels').hidden=true;$('home').classList.remove('on');$('compact').classList.remove('on')}
+ put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+(n.structure_module||n.module)+' · '+n.domain);
  for(let e of graph.entries.filter(e=>e.path[0]===k))put(info,'p',e.name);
  const d=report.change_details?.[k];
  if(d){
@@ -258,7 +305,7 @@ function explore(k){
 $('refs').textContent=report.base.slice(0,10)+' → '+report.head.slice(0,12);
 for(const k of ['before','after'])$(k).onclick=()=>show(k,true);
 $('diffRefs').textContent=$('refs').textContent;initDiff();
-$('home').onclick=()=>{mode='map';show(side)};
+$('home').onclick=()=>openMap();
 $('compact').onclick=()=>{mode='compact';show(side)};
 $('read').onclick=readMap;$('fit').onclick=fit;$('search').oninput=list;
 $('plus').onclick=()=>scale(1.25);$('minus').onclick=()=>scale(.8);
@@ -268,5 +315,14 @@ canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id],#mini'))return;d
 canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];transform()}};
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{e.preventDefault();if(mode==='map'&&!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
-window.onresize=readMap;window.onkeydown=e=>{if(dialog.open)return;if(e.key==='Escape'){mode='map';show(side)}};show(Object.keys(report.after.nodes).length?'after':'before')
+window.onresize=()=>{if($('walk').hidden)readMap();else drawConnections()};
+window.onkeydown=e=>{
+ if(dialog.open)return;
+ if(!$('walk').hidden){
+   if(!$('modulePane').hidden){if(e.key==='Escape')setWalk(true);return}
+   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'){e.preventDefault();toggleRail(true);$('findChange').focus()}
+   if(e.key==='Escape'){collapseRail();if(e.target===$('findChange')){e.target.value='';filterChanges();e.target.blur()}}
+ }else if(e.key==='Escape'){mode='map';show(side)}
+};
+initWalkthrough();initStructure();
 </script></html>

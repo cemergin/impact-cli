@@ -1,6 +1,68 @@
 // The layout is deterministic and computed once by the CLI. Panning, focus
 // and highlighting only change the viewport or styles.
-const stride=308, cardWidth=248, topPad=62;
+const stride=308, cardWidth=248, topPad=20;
+const levelBar=$('levels'), foldedLevels={before:new Set(),after:new Set()};
+let columns, lines;
+function columnLayout(count,folded){
+  let left=0;
+  return Array.from({length:count},(_,i)=>{
+    const hidden=folded.has(i),span=hidden?64:stride,width=hidden?12:cardWidth;
+    const center=left+span/2;
+    left+=span;
+    return {hidden,span,center,width,x:center-width/2,end:left};
+  });
+}
+function buildLevels(count){
+  levelBar.replaceChildren();
+  levelBar.hidden=!count;
+  for(let i=0;i<count;i++){
+    const button=put(levelBar,'button','','level');
+    put(button,'b',String(i+1).padStart(2,'0'));
+    put(button,'span',i?'Calls':'Start');
+    const icon=svgEl(button,'svg',{viewBox:'0 0 20 20','aria-hidden':true});
+    svgEl(icon,'path',{d:'M1 10Q10 -3 19 10Q10 23 1 10Z'});
+    svgEl(icon,'circle',{cx:10,cy:10,r:3});
+    svgEl(icon,'path',{class:'slash',d:'M3 3L17 17'});
+    put(button,'i','Hide');
+    button.onclick=()=>toggleLevel(i);
+    button.onfocus=()=>{
+      if(levelBar.classList.contains('packed')||!button.matches(':focus-visible'))return;
+      const pos=x+columns[i].center*zoom;
+      if(pos<0||pos>canvas.clientWidth){
+        x+=canvas.clientWidth/2-pos;
+        transform();
+      }
+    };
+  }
+}
+// Align headers to the panned canvas. At tiny zoom keep a usable scrollable row.
+function updateLevels(){
+  if(mode!=='map'||!columns?.length)return;
+  const packed=stride*zoom<36||columns.some(c=>c.hidden&&c.span*zoom<18);
+  levelBar.classList.toggle('packed',packed);
+  for(const [i,c] of columns.entries()){
+    const button=levelBar.children[i],width=packed?46:Math.min(cardWidth,c.span*zoom-2);
+    button.style.left=(x+c.center*zoom)+'px';
+    button.style.width=width+'px';
+    button.classList.toggle('narrow',width<135);
+    button.classList.toggle('tiny',width<41);
+  }
+}
+function toggleLevel(i){
+  const folded=foldedLevels[side];
+  const fitted=zoom===fitScale()&&x===(canvas.clientWidth-w*zoom)/2&&y===(canvas.clientHeight-h*zoom)/2;
+  const distance=c=>Math.abs(x+c.center*zoom-canvas.clientWidth/2);
+  const anchor=i??columns.reduce((a,c,k)=>distance(c)<distance(columns[a])?k:a,0);
+  const previous=columns[anchor].center;
+  if(i===undefined)folded.clear();
+  else if(folded.has(i))folded.delete(i);
+  else if(folded.size<columns.length-1)folded.add(i);
+  arrangeMap();
+  if(fitted){fit();return}
+  x+=(previous-columns[anchor].center)*zoom;
+  transform();
+}
+$('restoreLevels').onclick=()=>toggleLevel();
 let cards, wires, reverse, forward, startCard;
 const mini=$('mini'), SVG='http://www.w3.org/2000/svg';
 function svgEl(parent,tag,attrs) {
@@ -17,6 +79,7 @@ function moveTo(px,py) {
 function locate(id) {
   const card=cards.get(id);
   if (!card) return;
+  if(columns[card.col].hidden)toggleLevel(card.col);
   zoom=Math.max(zoom,.76);
   moveTo(card.x+cardWidth/2,card.y);
 }
@@ -108,30 +171,21 @@ function drawMap() {
   const map=maps[side];
   cards=new Map(); wires=[]; forward=new Map(); reverse=new Map();
   paper.replaceChildren();mini.replaceChildren();
-  w=Math.max(360,map.levels*stride);
+  buildLevels(map.levels);
   h=Math.max(220,topPad+map.height+42);
-  const lines=svgEl(paper,'svg',{width:w,height:h,class:'lines'});
+  lines=svgEl(paper,'svg',{height:h,class:'lines'});
   const defs=svgEl(lines,'defs',{});
   const marker=svgEl(defs,'marker',{id:'arrow',markerWidth:7,markerHeight:7,refX:6,refY:3,orient:'auto'});
   svgEl(marker,'path',{d:'M0 0L6 3L0 6Z',fill:'#68819a'});
-  mini.setAttribute('viewBox','0 0 '+w+' '+h);
-  mini.style.aspectRatio=w+'/'+h;
-  for(let col=0;col<map.levels;col++){
-    const heading=put(paper,'div',String(col+1).padStart(2,'0')+'   /   '+(col===0?'START':'CALLS'),'level');
-    heading.style.left=(30+stride*col)+'px';
-  }
   const popularity=new Map();
   for(const e of graph.entries) for(const k of e.path) popularity.set(k,(popularity.get(k)||0)+1);
-  let best=-1;
-  startCard=null;
   for(const [id,col,cy,entryId] of map.cards){
     const entry=entryId===null?null:graph.entries[entryId];
     const key=entry?entry.path[0]:id, n=graph.nodes[key];
-    const px=30+col*stride,py=topPad+cy;
+    const py=topPad+cy;
     const kind=entry?'entry':n.change;
     const card=put(paper,'article','','card '+kind);
     card.dataset.id=id;
-    card.style.left=px+'px';card.style.top=(py-52)+'px';
     const select=put(card,'button','','pick');
     const label=entry?entry.name:n.label;
     const split=entry?-1:label.lastIndexOf('.');
@@ -139,7 +193,7 @@ function drawMap() {
     put(tag,'span',entry?entry.kind:kind,'kind');
     put(tag,'span',split<0?n.domain:label.slice(0,split),'owner');
     put(select,'strong',label.slice(split+1));
-    put(select,'div',entry?n.label:(n.module===':'?'root':n.module)+'  /  '+n.domain+'  ·  L'+n.line,'cardFoot');
+    put(select,'div',entry?n.label:(n.structure_module||(n.module===':'?'root':n.module))+'  /  '+n.domain+'  ·  L'+n.line,'cardFoot');
     select.title=label+'\n'+n.path+':'+n.line;
     select.onclick=()=>pick(id);
     if(!entry && n.change!=='context' && patches.has(n.path)){
@@ -151,42 +205,78 @@ function drawMap() {
     card.onmouseleave=()=>trace(selected);
     select.onfocus=()=>trace(id);
     select.onblur=()=>trace(selected);
-    cards.set(id,{key,x:px,y:py,el:card});
-    forward.set(id,[]);reverse.set(id,[]);
-    svgEl(mini,'rect',{x:px,y:py-52,width:cardWidth,height:104,rx:12,fill:edgeColors[kind]});
+    const dot=svgEl(mini,'rect',{rx:12,fill:edgeColors[kind]});
     const score=(entry?0:(n.depth===0?100:1))+(popularity.get(id)||0);
-    if(score>best){best=score;startCard=id}
+    cards.set(id,{key,col,y:py,el:card,dot,score});
+    forward.set(id,[]);reverse.set(id,[]);
   }
   for(const [a,b,bends] of map.links){
-    const source=cards.get(a), dest=cards.get(b);
-    forward.get(a).push(b); reverse.get(b).push(a);
-    let px=source.x+cardWidth,py=source.y;
-    let d='M'+px+' '+py;
-    function curve(nx,ny){
-      const mx=(px+nx)/2;
-      d+=' C'+mx+' '+py+' '+mx+' '+ny+' '+nx+' '+ny;
-      px=nx;py=ny;
-    }
-    if(bends===null){
-      const lane=h-18;
-      d+=' h18 V'+lane+' H'+(dest.x-16)+' V'+dest.y+' H'+(dest.x-2);
-    }else{
-      for(const bend of bends){
-        curve(px+stride-cardWidth,bend+topPad);
-        d+=' h'+cardWidth;px+=cardWidth;
-      }
-      curve(dest.x-2,dest.y);
-    }
+    forward.get(a).push(b);reverse.get(b).push(a);
     const changed=graph.nodes[a]?.depth===0&&graph.nodes[b]?.depth===0;
-    const el=svgEl(lines,'path',{d,'marker-end':'url(#arrow)',class:'wire'+(changed?' changedWire':'')+(bends===null?' feedback':'')});
-    wires.push({a,b,el});
+    const el=svgEl(lines,'path',{'marker-end':'url(#arrow)',class:'wire'+(changed?' changedWire':'')+(bends===null?' feedback':'')});
+    wires.push({a,b,bends,el});
   }
   svgEl(mini,'rect',{id:'viewRect',fill:'#3976d81a',stroke:'#2469c4','stroke-width':2,'vector-effect':'non-scaling-stroke'});
   if(!map.cards.length)put(paper,'p','No mapped symbols in this revision.','notice');
   mini.hidden=!map.cards.length;
-  $('mapCount').textContent=map.levels+' levels · '+map.cards.length+' cards';
+  arrangeMap();
   if(map.omitted||map.omitted_links)put(info,'p',map.omitted+' cards and '+map.omitted_links+' links omitted for size. Search all symbols below.','muted');
   readMap();
+}
+// Keep every original edge and its reserved bend slots, including recursive links.
+// A folded method is a waypoint, never a fabricated direct call.
+function wirePath(source,dest,bends,layout,height){
+  let px=source.x+layout[source.col].width,py=source.y;
+  let d='M'+px+' '+py;
+  if(bends===null)return d+' h18 V'+(height-18)+' H'+(dest.x-16)+' V'+dest.y+' H'+(dest.x-2);
+  function curve(nx,ny){
+    const mx=(px+nx)/2;
+    d+=' C'+mx+' '+py+' '+mx+' '+ny+' '+nx+' '+ny;
+    px=nx;py=ny;
+  }
+  for(const [i,bend] of bends.entries()){
+    const col=layout[source.col+i+1];
+    curve(col.x,bend+topPad);
+    d+=' h'+col.width;px+=col.width;
+  }
+  curve(dest.x-2,dest.y);
+  return d;
+}
+function arrangeMap(){
+  const folded=foldedLevels[side],count=maps[side].levels;
+  columns=columnLayout(count,folded);
+  w=columns.at(-1)?.end||360;
+  lines.setAttribute('width',w);
+  mini.setAttribute('viewBox','0 0 '+w+' '+h);
+  mini.style.aspectRatio=w+'/'+h;
+  $('restoreLevels').hidden=!folded.size;
+  $('restoreLevels').textContent='Show all levels ('+folded.size+' hidden)';
+  for(const [i,c] of columns.entries()){
+    const button=levelBar.children[i];
+    button.querySelector('i').textContent=c.hidden?'Show':'Hide';
+    button.disabled=!c.hidden&&folded.size===count-1;
+    button.title=button.disabled?'Keep one level visible':(c.hidden?'Show':'Hide')+' level '+(i+1);
+    button.setAttribute('aria-label',(c.hidden?'Show':'Hide')+' level '+(i+1));
+    button.setAttribute('aria-pressed',String(c.hidden));
+  }
+  let best=-1,visible=0;
+  startCard=null;
+  for(const [id,card] of cards){
+    const {el,col,y,dot,score}=card,c=columns[col];
+    card.x=c.x;
+    const height=c.hidden?12:104,top=y-height/2;
+    el.classList.toggle('folded',c.hidden);
+    el.style.left=c.x+'px';el.style.top=top+'px';
+    dot.setAttribute('x',c.x);dot.setAttribute('y',top);
+    dot.setAttribute('width',c.width);dot.setAttribute('height',height);
+    if(c.hidden)continue;
+    visible++;
+    if(score>best){best=score;startCard=id}
+  }
+  for(const {a,b,bends,el} of wires){
+    el.setAttribute('d',wirePath(cards.get(a),cards.get(b),bends,columns,h));
+  }
+  if(!tracing)$('mapCount').textContent=plural(count-folded.size,'level')+' · '+plural(visible,'card');
 }
 function updateMini(){
   const view=$('viewRect');

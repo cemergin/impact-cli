@@ -1,4 +1,7 @@
 import json
+from pathlib import Path
+import shutil
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -48,6 +51,40 @@ def downstream(): return changed()
                 self.assertNotIn(b"onerror=alert", raw)
         self.assertEqual(files, report_files(data, source))
 
+    def test_review_keeps_context_out_of_reverse_slice(self):
+        path = "billing.py"
+        helpers = b"def apply(): pass\ndef wrap(): return apply()\n"
+        old = parse(path, helpers + b"def charge(): return apply()")
+        new = parse(path, helpers + b"def charge(): return wrap()")
+        data = compare({path: old}, {path: new}, [path], 20)
+        self.assertEqual(
+            data["indirect_calls"],
+            {"billing.py#charge": {"billing.py#apply": "billing.py#wrap"}},
+        )
+        for side, target in (("before", "apply"), ("after", "wrap")):
+            g = data[side]
+            self.assertEqual(list(g["nodes"]), ["billing.py#charge"])
+            self.assertEqual(g["edges"], [])
+            self.assertEqual(
+                g["direct_calls"]["billing.py#charge"],
+                [(path + "#" + target, 3, "local")],
+            )
+            self.assertEqual(g["call_targets"][path + "#" + target]["label"], target)
+        removed = parse(path, helpers + b"def charge(): pass")
+        data = compare({path: old}, {path: removed}, [path], 20)
+        self.assertEqual(data["indirect_calls"], {})
+
+    def test_offline_review_embeds_assets_and_treats_title_as_data(self):
+        data = compare({}, {}, [], 20)
+        data.update(base="a", head="b", pr_title="</script><script>alert(9)</script>")
+        board = report_files(data)["board.html"].decode()
+        self.assertNotIn("</script><script>alert(9)", board)
+        self.assertNotIn("/*walkthrough", board)
+        self.assertIn("function initWalkthrough()", board)
+        self.assertIn('id="walk"', board)
+        self.assertIn("<main hidden>", board)
+        self.assertIn(".currentCard{", board)
+
     def test_added_removed_and_no_newline(self):
         cases = {
             "new": (b"", b"new"),
@@ -62,6 +99,55 @@ def downstream(): return changed()
         self.assertEqual(diffs["empty"]["hunks"], [])
         self.assertIn("notice", diffs["binary"])
         self.assertIn("notice", diffs["bad"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_inline_limit_counts_all_hunks_and_only_selected_edits(self):
+        script = (Path(__file__).parents[1] / "src/impact_cli/diff.js").read_text()
+        setup = r"""
+const assert=require('node:assert/strict');
+const $=()=>null;
+const changes={};
+const report={before:{nodes:{key:{line:2,last:200}}},after:{nodes:{key:{line:2,last:200}}}};
+"""
+        harness = r"""
+for(const count of [1,29,30,31,80]){
+  const lines=Array.from({length:count-1},(_,i)=>'+edit '+i);
+  const patch={hunks:[[1,1,['-outside','+outside','-first',' context']],
+    [12,12,[' context',...lines,' context']],[220,220,['+unrelated']]]};
+  const preview=inlineChanges(patch,'key');
+  assert.equal(preview.added,count-1);
+  assert.equal(preview.removed,1);
+  const visible=preview.rows.filter(r=>r?.match).map(r=>r.value);
+  assert.deepEqual(visible,['-first',...lines].slice(0,30));
+}
+"""
+        subprocess.run(
+            ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_folded_levels_route_through_original_slots(self):
+        script = (Path(__file__).parents[1] / "src/impact_cli/map.js").read_text()
+        setup = "const $=()=>({});\n"
+        harness = r"""
+const assert=require('node:assert/strict');
+const normal=columnLayout(4,new Set());
+const folded=columnLayout(4,new Set([1,2]));
+assert.deepEqual(columnLayout(0,new Set()),[]);
+assert.deepEqual(normal.map(c=>c.x),[30,338,646,954]);
+assert.deepEqual(folded.map(c=>c.x),[30,334,398,466]);
+assert.deepEqual(folded.map(c=>c.width),[248,12,12,248]);
+const pos=i=>({col:i,x:folded[i].x,y:90});
+const path=wirePath(pos(0),pos(3),[100,180],folded,320);
+assert.ok(path.includes('334 120 h12')&&path.includes('398 200 h12'));
+assert.ok(path.endsWith('464 90'));
+assert.ok(wirePath(pos(1),pos(2),[],folded,320).startsWith('M346 90'));
+assert.equal(wirePath(pos(2),pos(1),null,folded,320),'M410 90 h18 V302 H318 V90 H332');
+assert.deepEqual(columnLayout(4,new Set()),normal);
+"""
+        subprocess.run(
+            ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
 
     def test_no_huge_payload(self):
         with patch("impact_cli.patches.MAX_PATCH_BYTES", 10):

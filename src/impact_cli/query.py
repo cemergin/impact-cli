@@ -9,6 +9,7 @@ import sqlite3
 
 VERBS = {
     "brief": 0,
+    "structure": 0,
     "outline": 0,
     "why": 1,
     "paths": 1,
@@ -194,6 +195,16 @@ def _brief_rows(data):
         "frontier": after.get("frontier", 0),
         "parse_issues": len(after.get("parse_issues", [])),
     }
+    if "structure" in data:
+        from .structure import tree_lines
+
+        scope = data["structure"]["containment"]
+        yield {
+            "scope": scope["scope"],
+            "production_modules": len(scope["touched_modules"]),
+        }
+        for line in tree_lines(data["structure"]["after"], 3):
+            yield {"folder": line}
     order = data.get("reading_order") or sorted(
         data["changes"], key=lambda k: (-details.get(k, {}).get("risk", 0), k)
     )
@@ -302,6 +313,33 @@ def rows(data, verb, targets, side="after", cmd=False, patches=None):
     graph = data[side]
     if verb == "brief":
         yield from _brief_rows(data)
+    elif verb == "structure":
+        from .structure import tree_lines
+
+        structure = data.get("structure")
+        if not structure:
+            raise ValueError("Regenerate this report to inspect its structure.")
+        scope = structure["containment"]
+        yield {
+            "scope": scope["scope"],
+            "side": side,
+            "production_modules": len(scope["touched_modules"]),
+        }
+        for line in tree_lines(structure[side], 120):
+            yield {"folder": line}
+        groups = structure["module_graph"][side]
+        for group in sorted(groups["nodes"], key=lambda item: -item["files_changed"]):
+            yield {
+                "module": group["id"],
+                "kind": group["kind"],
+                "status": group["status"],
+                "files": group["files_changed"],
+                "unmapped": group["unmapped_changed"],
+            }
+        for e in sorted(
+            groups["edges"], key=lambda item: (not item["in_slice"], not item["is_new"])
+        ):
+            yield e
     elif verb == "outline":
         for key, n in sorted(graph["nodes"].items()):
             yield {

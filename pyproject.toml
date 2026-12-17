@@ -7,6 +7,7 @@ name = "impact-cli"
 version = "0.1.0"
 description = "Local change-impact graphs and GitHub pull request reports"
 readme = "README.md"
+license = {file = "LICENSE"}
 requires-python = ">=3.11"
 dependencies = [
     "tree-sitter==0.25.2",
@@ -15,6 +16,11 @@ dependencies = [
     "tree-sitter-kotlin==1.1.0",
     "resvg-py==0.2.6",
 ]
+
+[project.urls]
+Repository = "https://github.com/cemergin/impact-cli"
+Issues = "https://github.com/cemergin/impact-cli/issues"
+Changelog = "https://github.com/cemergin/impact-cli/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.10,<2"]
@@ -28,4 +34,4 @@ impact = "impact_cli.cli:main"
 dev = ["ruff==0.14.10"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/impact_cli", "/benchmarks", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/pyproject.toml", "/uv.lock"]
+include = ["/src/impact_cli", "/benchmarks", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/LICENSE", "/pyproject.toml", "/uv.lock"]

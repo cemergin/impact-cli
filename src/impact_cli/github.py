@@ -53,11 +53,12 @@ def identify(repo, value):
 
 def metadata(project, number):
     pr = api(f"repos/{project}/pulls/{number}")
-    return pr["base"]["sha"], pr["head"]["sha"], pr["state"]
+    return pr["base"]["sha"], pr["head"]["sha"], pr["state"], pr.get("title", "")
 
 
 def revisions(repo, project, number):
-    base, head, state = metadata(project, number)
+    info = metadata(project, number)
+    base, head = info[:2]
     for sha in [base, head]:
         if not re.fullmatch("[a-f0-9]{40}", sha):
             raise ValueError("Invalid GitHub commit ID")
@@ -73,7 +74,7 @@ def revisions(repo, project, number):
                 git(repo, *options, f"refs/pull/{number}/head")
             # A force-push could have moved the PR ref during the fetch.
             rev(repo, sha)
-    return base, head, state
+    return info
 
 
 def upload(project, number, head, files):
@@ -298,7 +299,11 @@ def publish(
 
     def check():
         current = metadata(project, number)
-        if current != expected or current[2] != "open" or data["head"] != current[1]:
+        if (
+            current[:3] != expected[:3]
+            or current[2] != "open"
+            or data["head"] != current[1]
+        ):
             raise ValueError(
                 "PR is closed or its revisions changed. Re-run the analysis."
             )

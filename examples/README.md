@@ -28,13 +28,12 @@ The image branch has an independent history. Its commits persist even if a comme
 
 [pr-impact.yml](pr-impact.yml) is an opt-in template for the repository being reviewed. The CLI's own test workflow does not publish reports.
 
-1. Pin the tool checkout to the full trusted commit behind the release tag. Resolve the desired release tag with `git rev-parse '<tag>^{commit}'` in the CLI clone.
-2. Give `IMPACT_CLI_READ_TOKEN` read-only contents access to the private CLI repository. Store it in the target repository's Actions secrets. Its built-in token is for the target, not the private tool checkout.
-3. Choose Mermaid or PNG mode. For Mermaid remove `--images` and reduce `contents` to `read`. Review whether your organization permits PR comments and branch creation.
-4. Copy the configured template into the target's `.github/workflows/` directory. Test on a same-repository PR in a disposable repository first.
+1. Pin the tool checkout to a reviewed commit on the CLI's main branch. Run `git rev-parse HEAD` in that checkout for its full SHA.
+2. Choose Mermaid or PNG mode. For Mermaid remove `--images` and reduce `contents` to `read`. Review whether your organization permits PR comments and branch creation.
+3. Copy the configured template into the target's `.github/workflows/` directory. Test on a same-repository PR in a disposable repository first.
 
 The example skips forks, installs only the trusted tool checkout and reads the target's Git objects without running its build. It fetches the pull request head ref explicitly with a credential helper scoped to the fetch. If the head moves after checkout, a GitHub CLI credential helper scoped to the target checkout lets Git fetch the missing commit using the job token. No token value is stored in the Git configuration.
 
-Use it only with trusted same-repository contributors who can change workflow files. Keep the tool read credential scoped to its checkout. Do not switch this workflow to `pull_request_target` or install the PR's dependencies with a write token.
+Use it only with trusted same-repository contributors who can change workflow files. Do not switch this workflow to `pull_request_target` or install the PR's dependencies with a write token.
 
 See GitHub's [issue comment API](https://docs.github.com/en/rest/issues/comments) and [Git references API](https://docs.github.com/en/rest/git/refs).

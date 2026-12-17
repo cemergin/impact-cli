@@ -37,7 +37,12 @@ def fingerprint(repo, base, tip, depth, scope, updates):
     # Hash local edits as well as release versions for editable installs.
     sources = {
         str(p.relative_to(package)): digest(p.read_bytes())
-        for p in [*package.rglob("*.py"), *package.glob("*.js"), package / "board.html"]
+        for p in [
+            *package.rglob("*.py"),
+            *package.glob("*.js"),
+            *package.glob("*.css"),
+            package / "board.html",
+        ]
     }
     versions = {
         name: version(name)

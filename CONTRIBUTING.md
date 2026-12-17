@@ -1,5 +1,7 @@
 # Contributing
 
+Please use the [community license](LICENSE) for contributions and report vulnerabilities through the [security process](SECURITY.md).
+
 ## Build and test
 
 Use Python 3.11+ and Git. The project uses uv to pin the development environment.
@@ -31,5 +33,5 @@ Use synthetic fixtures. Keep generated reports, credentials, local paths and app
 
 1. Update the project version in `pyproject.toml` and run `uv lock`. Move unreleased notes under the version and date. Update the README install commands.
 2. Run the checks above, review the package contents and verify the tested commit on CI. Build from a clean checkout.
-3. Create an annotated `vX.Y.Z` tag on that commit. Publish the wheel, source archive and `SHA256SUMS` to the private GitHub release using the version's changelog notes.
+3. Create an annotated `vX.Y.Z` tag on that commit. Publish the wheel, source archive and `SHA256SUMS` to the GitHub release using the version's changelog notes.
 4. Download the release as a reader, verify checksums and install the wheel in a fresh environment. Confirm `impact --version` and a sample analysis work. Keep published tags immutable.

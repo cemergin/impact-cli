@@ -23,6 +23,8 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `changed_files`, `changes`, `call_deltas` | File differences, symbol classifications and lost or gained pairs of target ID and resolution kind for existing symbols. |
 | `before`, `after` | Independent graph slices. No path joins an old edge to a new edge. |
 | `nodes`, `edges` | Symbol metadata keyed by ID, and arrays of caller ID, target ID, one-based call line and resolution kind. |
+| `direct_calls`, `call_targets` | All resolved direct targets of changed methods, with metadata for callees outside the reverse slice. These extra callees do not expand the blast radius. |
+| `indirect_calls` | Maps a former direct target to one intermediate method that still reaches it in the proposed graph. This does not prove behavioral equivalence. |
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
 | `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
 | `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
@@ -83,3 +85,11 @@ The JS and TS resolver follows named and star barrel re-exports up to 24 steps, 
 Install the optional `scip` extra and run `impact analyze --scip index.scip` with a prebuilt index of the proposed revision. The [SCIP schema](https://github.com/scip-code/scip/blob/main/scip.proto) represents definitions and references. The importer matches them to unresolved AST calls by path, line and symbol name. It skips duplicate same-name calls on one line and ambiguous targets. The parallel `edge_sources` array distinguishes AST and SCIP evidence. An incorrect or stale index can produce incorrect links. The CLI cannot verify the index revision. Only the proposed graph receives compiler evidence, so added resolution can itself produce a relink or architecture alert. Verify those findings in source.
 
 The parser cache is worktree-local. Each queue convention has its own cache identity. The graph database stores parsed units, comparison edges and optional redacted evidence. A cache miss rebuilds the graph from reusable facts. The report cache separately verifies the saved files against their hashes. Private paths, code fragments, test commands and repository details can be sensitive. Keep the Git directory and any custom exports private.
+
+## Folder and module evidence
+
+The **Files** tree includes every changed path, including deleted files and files without mapped symbols. A file with no source preview still has a path. The saved directory summary prioritizes changes and reachable symbols, collapses single-child directories, and caps the tree at 120 nodes. Omitted child counts describe the pruned siblings. Each revision uses its own Git paths and configuration.
+
+**Modules** uses explicit module rules first, followed by the nearest nested package or build manifest. It recognizes package.json, pyproject.toml, Gradle, Maven, Cargo and Go manifest names without running those tools. At the root, Gradle and Maven projects retain their build boundary. Source packages, immediate subpackages and top-level folders provide fallback groups. The graph aggregates resolved production calls across each revision, with test callers excluded. A new group or link can reflect a manifest or grouping change. Existing CI boundary rules keep their original module IDs.
+
+Scope counts changed production files across both revisions, including files without a mapped method. The report distinguishes one folder, multiple folders in one group, multiple groups, and no production code changes. The board links calls using parser offsets and a resolved changed destination. Removed lines use the baseline, added and context lines use the proposed revision. Unresolved expressions have no link.

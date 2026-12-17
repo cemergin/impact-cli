@@ -364,8 +364,22 @@ def slice_graph(index, seeds, depth):
             if b in seen
         }
     )
+    # A reverse slice excludes unchanged callees. Keep direct calls separate
+    # so a review can compare both revisions without adding spurious paths.
+    direct_calls = {
+        k: sorted(set(index.adj.get(k, ())), key=lambda row: (row[1], row[0], row[2]))
+        for k in sorted(seeds)
+    }
+    outside = {
+        target
+        for calls in direct_calls.values()
+        for target, *_ in calls
+        if target not in nodes
+    }
     return dict(
         nodes=nodes,
+        direct_calls=direct_calls,
+        call_targets={k: describe(index, index.symbols[k]) for k in sorted(outside)},
         gap_counts=dict(sorted(gap_counts.items())),
         edges=edges,
         edge_sources=["scip" if e[3] == "scip" else "ast" for e in edges],
@@ -379,7 +393,52 @@ def slice_graph(index, seeds, depth):
     )
 
 
-def compare(old, new, changed, depth, configs=(None, None), scip=None):
+def diff_calls(index, changed_files, changes):
+    """Locate changed destinations by exact UTF-8 offsets in each revision."""
+    spans = defaultdict(lambda: defaultdict(set))
+    for key, fn in index.symbols.items():
+        if fn.path not in changed_files:
+            continue
+        for target, call_line, line, end in fn.call_spans:
+            name = target.rsplit(".", 1)[-1]
+            if (key, target, call_line) in index.compiler_calls:
+                options = [
+                    dest
+                    for dest, at, via in index.adj[key]
+                    if via == "scip"
+                    and at == call_line
+                    and index.symbols[dest].name == name
+                ]
+            else:
+                options, _ = index.resolve(index.units[fn.path], fn, target)
+            if len(options) == 1 and options[0] in changes:
+                spans[fn.path][line].add(
+                    (end - len(name.encode()), end, name, options[0])
+                )
+    return {
+        p: {line: sorted(items) for line, items in lines.items()}
+        for p, lines in spans.items()
+    }
+
+
+def indirect_calls(deltas, index):
+    """A removed direct edge can still exist through an intermediate method."""
+    bridges = {}
+    for caller, delta in deltas.items():
+        if not delta["removed"]:
+            continue
+        direct = {k for k, *_ in index.adj.get(caller, ())}
+        lost = {k for k, _ in delta["removed"]} - direct
+        if not lost:
+            continue
+        for middle in sorted(direct - {caller}):
+            for target, *_ in index.adj.get(middle, ()):
+                if target in lost and target != caller:
+                    bridges.setdefault(caller, {}).setdefault(target, middle)
+    return bridges
+
+
+def compare(old, new, changed, depth, configs=(None, None), scip=None, trees=None):
     left, right = Index(old, configs[0]), Index(new, configs[1])
     left.link()
     right.link()
@@ -420,6 +479,7 @@ def compare(old, new, changed, depth, configs=(None, None), scip=None):
         schema=2,
         changes=changes,
         call_deltas=deltas,
+        indirect_calls=indirect_calls(deltas, right),
         changed_files=changed,
         unmapped=sorted(set(changed) - mapped),
         indexed_files=len(new),
@@ -429,5 +489,10 @@ def compare(old, new, changed, depth, configs=(None, None), scip=None):
     )
     from .diff import analyze
 
+    from .structure import summarize
+
+    for side, index in (("before", left), ("after", right)):
+        result[side]["diff_calls"] = diff_calls(index, set(changed), changes)
     analyze(result, left, right)
+    result["structure"] = summarize(result, left, right, trees or (old, new))
     return result

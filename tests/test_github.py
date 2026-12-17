@@ -30,6 +30,7 @@ class Posting(TestCase):
                     base={"sha": self.rev[0]},
                     head={"sha": self.rev[1]},
                     state=self.rev[2],
+                    title="Improve review navigation",
                 )
             if path == "repos/owner/project":
                 return {"private": False}
@@ -174,7 +175,10 @@ class Posting(TestCase):
             ) as verify,
             patch.object(github, "git", side_effect=[error, b""]) as fetch,
         ):
-            self.assertEqual(github.revisions(".", "owner/project", 42), self.expected)
+            self.assertEqual(
+                github.revisions(".", "owner/project", 42),
+                (*self.expected, "Improve review navigation"),
+            )
         self.assertEqual(fetch.call_args.args[-1], "refs/pull/42/head")
         self.assertEqual(verify.call_args.args[-1], self.expected[1])
 

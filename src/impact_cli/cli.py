@@ -264,7 +264,8 @@ def analyze(args, repo, state, repeat=False):
         base = git(repo, "merge-base", pr[0], pr[1]).decode().strip()
         head = pr[1]
         label = f"pr-{number}"
-        scope = ("pr", project, number, pr[0])
+        title = pr[3] if len(pr) > 3 else ""
+        scope = ("pr", project, number, pr[0], title)
     else:
         base = rev(repo, args.base)
         head = rev(repo, args.head) if getattr(args, "head", None) else None
@@ -315,21 +316,23 @@ def analyze(args, repo, state, repeat=False):
     if files is None:
         status(f"Indexing {base[:12]} → {head[:12] if head else 'working tree'}")
         with closing(Facts(state, args.refresh and not repeat)) as store:
-            old, new, changed, patches, configs, hashes = snapshots(
+            old, new, changed, patches, configs, hashes, trees = snapshots(
                 repo, base, tip, parse, updates, local, store
             )
             store.flush()
             status(f"Parsed {store.misses} files · reused {store.hits}")
-            data = compare(old, new, changed, args.depth, configs, scip)
+            data = compare(old, new, changed, args.depth, configs, scip, trees)
             if since:
                 previous = {}
                 if since == tip and head:
                     previous = data
                 elif since != base:
-                    _, prior, paths, _, prev_configs, _ = snapshots(
+                    _, prior, paths, _, prev_configs, _, prev_trees = snapshots(
                         repo, base, since, parse, {}, {}, store
                     )
-                    previous = compare(old, prior, paths, args.depth, prev_configs)
+                    previous = compare(
+                        old, prior, paths, args.depth, prev_configs, trees=prev_trees
+                    )
                 mark_since(data, previous, since)
             for side in ("before", "after"):
                 store.save_edges(key + ":" + side, data[side]["edges"])
@@ -342,7 +345,7 @@ def analyze(args, repo, state, repeat=False):
             hunks=hunk_summary(patches),
         )
         if project:
-            data.update(project=project, pr_number=number)
+            data.update(project=project, pr_number=number, pr_title=title)
         if args.history_commits:
             data["history"] = history.signals(repo, data, args.history_commits)
         data["test_commands"] = check.commands(repo, data)

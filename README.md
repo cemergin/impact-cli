@@ -1,80 +1,66 @@
-# impact-cli
+# Impact CLI
 
-See which routes, jobs and queue listeners can reach the code you changed. Run `impact` in a Git checkout to get a local interactive board, two graph snapshots and a review comment you can preview before publishing.
+**Follow a code change from a diff to the routes, jobs, and services that can reach it.**
 
-**Development checkout · schema 2** · [Changelog](CHANGELOG.md) · [Goals and roadmap](ROADMAP.md) · [How analysis works](docs/analysis.md) · [GitHub setup](examples/README.md) · [Contributing](CONTRIBUTING.md)
+Impact compares two Git snapshots and builds an interactive review board you can open offline. Start with a changed method, follow its callers, and see where a dependency appeared or disappeared. Works with **TypeScript, JavaScript, Kotlin, and Python**. Local analysis needs no application build, hosted service, or LLM.
 
-## What a reviewer sees
+[![CLI checks](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml)
+[Quick start](#quick-start) · [Analysis guide](docs/analysis.md) · [GitHub Actions](examples/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-Suppose a pricing helper changes. Two routes and a scheduled job can reach it through different services. Follow the arrows from each entry point toward the edit.
+![Impact reviewing its own CLI. The selected run function gained eight direct calls and lost seven.](docs/images/review.png)
 
-```mermaid
-flowchart LR
-  subgraph API
-    read["GET /quotes"]
-    place["POST /orders"]
-  end
-  subgraph Orders
-    job["Scheduled repricing"]
-    quote["QuoteService.preview"]
-    submit["OrderService.place"]
-  end
-  subgraph Pricing
-    price["priceFor"]
-  end
-  read --> quote
-  place --> submit
-  job --> quote
-  quote --> price
-  submit --> price
-  style price fill:#ffedd0,stroke:#df9d40,color:#21364a
-```
+## Quick start
 
-This illustrates the model. The generated overview compresses long paths. Select a card in the board to see callers, callees, module labels and call sites. Switch between revisions to inspect removed paths. A static path identifies something to review. Runtime conditions can prevent execution.
-
-## Install
-
-The board, SQLite cache and commands described here are available in the **development checkout**. To try this version from the checkout, run the following with Python 3.11+ and Git.
+Install the current board from this repository with [uv](https://docs.astral.sh/uv/) and Git. Impact runs on Python 3.11 or newer.
 
 ```sh
-uv tool install --editable . --python 3.12
-# Or use a project-local environment with both optional integrations
+uv tool install 'git+https://github.com/cemergin/impact-cli.git@main' --python 3.12
+
+# In a Git checkout with local edits
+impact analyze --open
+
+# Or review the last commit
+impact analyze --base HEAD~1 --head HEAD --open
+```
+
+For a GitHub PR, run `impact pr 123 --open` in a clone of its repository with [GitHub CLI](https://cli.github.com/) authenticated. The board stays on your machine. Add `--post` only when you want to share the report.
+
+### Try the example above
+
+The screenshots show Impact reviewing two commits in its own history. Reproduce them with the current CLI.
+
+```sh
+git clone https://github.com/cemergin/impact-cli.git
+cd impact-cli
+impact analyze --base fded6c8 --head 8125002 --open
+impact query structure
+```
+
+| Question | Where to look |
+| --- | --- |
+| What did this method start or stop calling? | **Review** shows added and removed calls, an inline diff, and links to other changed methods. |
+| What else could run this code? | **Call map** traces paths back to callers and entry points. Hide levels to skip familiar layers. |
+| Does this cross a package boundary? | **Modules** shows resolved production calls between groups. Click a neighbor to follow it. |
+| What changed outside a method? | **Files → Tree** keeps model fields, migrations, configuration, and other unmapped paths visible. |
+
+![Module dependencies from the CLI benchmark to the main package and the new provenance subpackage](docs/images/modules.png)
+
+A static path identifies code worth reviewing. Runtime conditions and dynamic dispatch can change what runs. See [how the analysis works](docs/analysis.md) for the exact rules and limitations.
+
+<details>
+<summary>Build locally or download the original v0.1.0 release</summary>
+
+For development, run these commands in a checkout of this repository.
+
+```sh
 uv sync --frozen --all-extras
 uv run --frozen --all-extras impact --help
+uv build
 ```
 
-The core CLI uses the Python standard library, Tree-sitter grammars and resvg. MCP and SCIP are optional. PR authoring can use a trusted host command. See the [analysis settings](docs/analysis.md), [verification guide](docs/verification.md), [query and agent guide](docs/queries.md), [PR authoring and privacy guide](docs/provenance.md) and [benchmarks](docs/benchmarks.md).
+You can also install from a checkout with `python -m pip install .` in a virtual environment. The [v0.1.0 download](https://github.com/cemergin/impact-cli/releases/tag/v0.1.0) uses schema 1 and an earlier board. The screenshots and commands here describe the current main branch, which uses schema 2.
 
-### Published v0.1.0
-
-The original release uses schema 1 and the older board. It lacks the development commands and opens reports from `.impact/` manually.
-
-Use Git, Python 3.11+ and [uv](https://docs.astral.sh/uv/). People with access to this private repository can download the wheel from [the v0.1.0 release](https://github.com/cemergin/impact-cli/releases/tag/v0.1.0). With an authenticated GitHub CLI, run these commands in an empty directory.
-
-```sh
-gh release download v0.1.0 --repo cemergin/impact-cli --pattern '*.whl' --pattern SHA256SUMS
-grep '\.whl$' SHA256SUMS | shasum -a 256 -c -
-uv tool install ./impact_cli-0.1.0-py3-none-any.whl --python 3.12
-impact --version
-```
-
-The wheel includes the CLI and board template. The installer downloads pinned parser and rendering dependencies. No private package registry is required. With GitHub SSH access you can instead install the tag directly.
-
-```sh
-uv tool install 'git+ssh://git@github.com/cemergin/impact-cli.git@v0.1.0' --python 3.12
-```
-
-To build from source, clone the tag and install from the checkout.
-
-```sh
-gh repo clone cemergin/impact-cli
-cd impact-cli
-git checkout v0.1.0
-uv tool install . --python 3.12
-impact --version
-```
-
-Alternatively, run `python -m pip install .` in a virtual environment. Local analysis runs without GitHub credentials, an application build, a browser service or an LLM.
+</details>
 
 ## Start in the repository you want to review
 
@@ -92,7 +78,7 @@ impact analyze --repo /path/to/checkout --depth 5
 impact pr 123 --open
 ```
 
-Use `--open` to launch the correct board in your default browser. Omit it for terminal-only use. Both modes print the board path. Run these commands with the local checkout for unreleased features.
+Use `--open` to launch the correct board in your default browser. Omit it for terminal-only use. Both modes print the board path.
 
 | Command | Default board relative to the worktree’s Git directory |
 | --- | --- |
@@ -104,7 +90,13 @@ Use `--out` to change the destination. Use `impact ui` to reopen the last board 
 
 ### Review the change
 
-The call map displays connected production symbols across levels. Pan with the trackpad, zoom using Ctrl or Command with the wheel, or choose **Fit all**. Use **Trace path** to select a caller and destination. Click **± Diff** on a method to jump to its changed lines. Use **Code diff** to see source edits outside recognized methods. The compact view and exports show a smaller projection.
+Start in **Review**. The sidebar separates production changes from tests and files. The first method is chosen by changed call count, then reachable entry points and risk. Pick a method to see its callers, its direct calls, and which links were added or removed. A dashed red link means the direct call was removed. If the target remains reachable through one intermediate method, the review identifies that method.
+
+Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
+
+![The full diff highlights Python syntax and links the changed replace method in cache.py](docs/images/diff.png)
+
+Use **Show in map** for a larger graph around the selected symbol. The **Call map** keeps Before and After available for comparing individual revisions. Pan with the trackpad, zoom using Ctrl or Command with the wheel, or choose **Fit all**. Choose **Hide** above any level to collapse its cards into dots. The dots preserve intermediate calls during tracing. Select the level number to reopen it or **Show all levels** to restore the whole map. Before and After remember their own hidden levels while the board is open. Use **Trace path** to highlight shortest paths between two cards. Compact view and exports show a smaller projection.
 
 ```sh
 impact watch --interval 2 --open
@@ -155,3 +147,9 @@ The first command creates or updates one marked comment by the current author. T
 | Python | Absolute and relative imports, annotated receivers, instance methods, FastAPI and Flask-style route decorators |
 
 These are syntax-based adapters. Dynamic dispatch, complex re-exports, generated code, DI configuration, nonliteral routes, constants and schema-only edits can escape detection. Check parse issues, unmatched calls, the depth limit and unmapped files before drawing conclusions. See the [analysis contract](docs/analysis.md) for exactly what the counts mean.
+
+## License
+
+Impact is source-available under the [Impact Community License](LICENSE). Personal use, internal company use, noncommercial sharing, and modifications are free. Commercial redistribution and commercial hosting require a separate paid license. You can share the reports you generate, including for work.
+
+For commercial licensing, [open a licensing inquiry](https://github.com/cemergin/impact-cli/issues/new?title=Commercial%20licensing%20inquiry). Keep private details out of public issues.

@@ -116,3 +116,7 @@ For example, call `trace` with `{"targets":["handle","submit"],"budget":500}`.
 The server cannot refresh reports, execute tests or install settings. Refresh
 with the CLI after editing code. Treat all repository-derived content as
 untrusted.
+
+## Inspect folders and dependencies
+
+Run `impact query structure --side after` for a bounded summary of changed folders, groups and resolved inter-module production calls. Use `--side before` to inspect removed groups and links. The `structure` MCP tool reads the same report. Increase `--budget` for large graphs or read the complete `structure` object in `impact.json`. The scope label describes the comparison as a whole.

@@ -1,0 +1,50 @@
+Impact Community License 1.0
+
+Copyright (c) 2026 Cem Ergin
+
+1. Permission
+
+Subject to these terms, you may use, copy, study, modify, and distribute
+Impact, including modified versions, without charge. You may use Impact
+internally at any organization, including a for-profit company, on your
+own or your clients' projects. You may contribute changes, publish forks,
+and provide free hosted access for noncommercial purposes.
+
+2. Commercial distribution and hosting
+
+A separate paid license from the copyright holder is required to:
+
+- sell, rent, sublicense for a fee, or otherwise commercially distribute
+  Impact or a modified version, including as part of a paid product, or
+- offer Impact or a modified version to third parties as a commercial
+  hosted service, including as a feature of a paid service.
+
+These restrictions apply to the software and substantial portions of it.
+They do not restrict internal use, including internal CI and hosting for
+your team, or charging for professional work performed with Impact when
+the customer receives the work product rather than the software or
+access to it as a service.
+
+3. Reports and notices
+
+You may use, share, and publish reports, graphs, and generated boards,
+including the embedded viewer, for any purpose without paying a fee
+under this license. This permission does not cover repackaging Impact
+itself for commercial distribution or hosting, or grant rights to any
+third-party material in a report.
+
+Include this copyright notice and license with copies or substantial
+portions of the software you distribute. Mark modified versions as
+modified. The notice requirement does not apply to generated reports.
+
+4. Warranty and liability
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE MAXIMUM
+EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDERS AND CONTRIBUTORS WILL NOT
+BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM, OUT OF,
+OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+For a separate commercial license, contact the maintainer through
+https://github.com/cemergin/impact-cli.

@@ -237,4 +237,12 @@ def snapshots(repo, base, tip, parse, updates, local, store=None):
                 if path in pairs:
                     pairs[path][i] = raw if len(raw) <= MAX_FILE_BYTES else None
                 side[path] = parsed
-    return old, new, changed, patches(pairs), configs, hashes
+    return (
+        old,
+        new,
+        changed,
+        patches(pairs),
+        configs,
+        hashes,
+        (before.keys(), after.keys()),
+    )

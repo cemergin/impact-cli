@@ -117,6 +117,19 @@ class Reports(TestCase):
         self.invoke(*opts, hit=True)
         self.invoke("analyze", "--head", "HEAD", "--out", str(custom))
 
+    def test_renamed_pull_request_refreshes_the_board(self):
+        same = (self.first, self.first, "open")
+        with patch.object(
+            cli.github, "metadata", return_value=(*same, "First title")
+        ) as meta:
+            self.invoke("pr", "42")
+            meta.return_value = (*same, "Revised title")
+            self.invoke("pr", "42")
+            self.invoke("pr", "42", hit=True)
+        board = self.repo / ".git" / "impact" / "pr-42" / "board.html"
+        self.assertIn("Revised title", board.read_text())
+        self.assertNotIn("First title", board.read_text())
+
     def test_pr_revalidates_and_publishes_even_on_hits(self):
         self.src.write_text("def total():return 2")
         second = self.commit()

@@ -92,7 +92,7 @@ function addFilter(label,choices){
   filters.set(label,select);
 }
 const both=[report.before,report.after],allNodes=both.flatMap(s=>Object.values(s.nodes));
-addFilter('Module',allNodes.map(n=>n.module));
+addFilter('Module',allNodes.map(n=>n.structure_module||n.module));
 addFilter('Entry',both.flatMap(s=>s.entries.map(e=>e.kind)));
 addFilter('Change',allNodes.map(n=>n.change_kind||n.change));
 addFilter('Risk',['60+','30+','Under 30']);
@@ -102,7 +102,7 @@ addFilter('Architecture',[...archGroups.keys()]);
 $('resetFilters').onclick=()=>{for(const select of filters.values()){select.value='';select.classList.remove('active')}$('search').value='';list()};
 function matchesFilter(key,node) {
   const get=label=>filters.get(label)?.value;
-  if(get('Module') && node.module!==get('Module'))return false;
+  if(get('Module') && (node.structure_module||node.module)!==get('Module'))return false;
   if(get('Change') && (node.change_kind||node.change)!==get('Change'))return false;
   if(get('Entry') && !graph.entries.some(e=>e.kind===get('Entry') && e.path.includes(key)))return false;
   if(get('Architecture') && !archGroups.get(get('Architecture')).has(key))return false;
