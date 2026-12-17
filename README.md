@@ -5,7 +5,7 @@
 Impact compares two Git snapshots and builds an interactive review board you can open offline. Start with a changed method, follow its callers, and see where a dependency appeared or disappeared. Works with **TypeScript, JavaScript, Kotlin, and Python**. Local analysis needs no application build, hosted service, or LLM.
 
 [![CLI checks](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml)
-[Quick start](#quick-start) · [Analysis guide](docs/analysis.md) · [GitHub Actions](examples/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Live example PR](https://github.com/cemergin/impact-cli/pull/2) · [Analysis guide](docs/analysis.md) · [GitHub Actions](examples/README.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ![Impact reviewing its own CLI. The selected run function gained eight direct calls and lost seven.](docs/images/review.png)
 
@@ -25,7 +25,11 @@ impact analyze --base HEAD~1 --head HEAD --open
 
 For a GitHub PR, run `impact pr 123 --open` in a clone of its repository with [GitHub CLI](https://cli.github.com/) authenticated. The board stays on your machine. Add `--post` only when you want to share the report.
 
-### Try the example above
+### See a real pull request
+
+[PR #2](https://github.com/cemergin/impact-cli/pull/2) shows how changing Python test detection affects the CLI. Follow the seven-level call map, then [see the generated report](https://github.com/cemergin/impact-cli/pull/2#issuecomment-7818696411) with links to the changed methods and suggested checks. To explore it locally, run `impact pr 2 --open` in an Impact checkout.
+
+### Reproduce the screenshots
 
 The screenshots show Impact reviewing two commits in its own history. Reproduce them with the current CLI.
 

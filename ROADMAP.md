@@ -20,7 +20,7 @@ These are planning targets. The work below is in the development checkout and ha
 
 | Milestone | Implemented scope | Remaining validation |
 | --- | --- | --- |
-| 1 · Foundation | Parser fixes, PR fetch and comment safety, CI checks | Exercise live GitHub publishing on a disposable PR |
+| 1 · Foundation | Parser fixes, PR fetch and comment safety, CI checks | [Public PR example](https://github.com/cemergin/impact-cli/pull/2) · verify fork workflows separately |
 | 2 · Structural diff | Schema 2, move hints, filtered gaps, risk, SQLite and watch | Expand the labeled precision corpus and measure large incremental edits |
 | 3 · Verification | Module rules, cycles, co-change hints, receipts and CI gates | Exercise more real monorepo test runners |
 | 4 · Review | Deep offline board, diffs, certificate, private media handling and wiki | Verify private attachment visibility and refresh behavior |
