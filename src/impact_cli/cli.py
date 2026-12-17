@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 import math
-from . import cache, check, github, history, pr_writer, query
+from . import cache, check, github, history, pr_writer, prompt, quality, query
 from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
@@ -38,6 +38,7 @@ def arguments(argv):
     pr.add_argument("--hosting", choices=("auto", "branch", "attach"), default="auto")
     pr_writer.register(commands, pr)
     query.register(commands)
+    prompt.register(commands)
     check.register(commands)
     for name, desc in (
         ("ui", "Open a saved board"),
@@ -54,6 +55,12 @@ def arguments(argv):
         if name == "wiki":
             cmd.add_argument("--out", type=Path, required=True)
     local = commands.add_parser("analyze", help="Compare a checkout or two revisions")
+    for cmd in (pr, local):
+        cmd.add_argument(
+            "--quality",
+            type=Path,
+            help="Read a quality JSON report matching both commits",
+        )
     diff = commands.add_parser("diff", help="Print structural symbol changes")
     diff.add_argument("--json", action="store_true")
     watch = commands.add_parser(
@@ -243,6 +250,8 @@ def display(args, data, out):
         print(
             f"{len(data['changes'])} symbol changes · {len(data['after']['entries'])} entry bindings · {len(data['unmapped'])} unmapped files · risk {data['risk']}/100"
         )
+        if data.get("quality"):
+            print(quality.markdown(data["quality"]))
         commands = data.get("test_commands", [])
         if commands:
             print(f"Suggested test commands ({len(commands)})")
@@ -290,7 +299,11 @@ def analyze(args, repo, state, repeat=False):
     manifest = cache.manifest_path(out)
     receipts = state / "receipts.json"
     scip = args.scip.read_bytes() if args.scip else None
+    measurements = quality.for_comparison(
+        state, base, head, getattr(args, "quality", None)
+    )
     scope = [
+        measurements,
         scope,
         args.history_commits,
         git(repo, "rev-parse", "--is-shallow-repository").strip().decode()
@@ -344,6 +357,8 @@ def analyze(args, repo, state, repeat=False):
             depth=args.depth,
             hunks=hunk_summary(patches),
         )
+        if measurements:
+            data["quality"] = measurements
         if project:
             data.update(project=project, pr_number=number, pr_title=title)
         if args.history_commits:
@@ -390,12 +405,16 @@ def analyze(args, repo, state, repeat=False):
 
 
 def run(args):
+    if args.mode == "prompt" and args.report is not None:
+        return prompt.run(args, None)
     repo = Path(
         git(args.repo, "rev-parse", "--show-toplevel").decode().strip()
     ).resolve()
     state = (
         Path(git(repo, "rev-parse", "--absolute-git-dir").decode().strip()) / "impact"
     )
+    if args.mode == "prompt":
+        return prompt.run(args, state)
     if args.mode in ("check", "doctor", "history", "blame"):
         return check.run(args, repo, state)
     if args.mode in ("query", "mcp", "install-agent"):

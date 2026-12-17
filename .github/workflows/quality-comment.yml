@@ -1,0 +1,101 @@
+name: Publish quality comment
+on:
+  workflow_call:
+  # Fork PRs and Dependabot have read-only tokens. Use the default-branch
+  # publisher after the unprivileged run, without checking out the PR.
+  workflow_run:
+    workflows: ["Quality drift"]
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       (github.event.workflow_run.head_repository.full_name != github.repository ||
+        github.event.workflow_run.actor.login == 'dependabot[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: impact-review
+          path: ${{ runner.temp }}/measurements
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id || github.run_id }}
+      - name: Update the bot's quality report
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('node:fs')
+            const {owner, repo} = context.repo
+            const run = context.payload.workflow_run
+            const head = run?.head_sha || context.payload.pull_request.head.sha
+            let pr = context.payload.pull_request
+            if (run) {
+              const source = run.head_repository
+              if (!source || run.path !== '.github/workflows/quality.yml') return
+              const {data} = await github.rest.pulls.list({
+                owner, repo, state: 'open', head: source.owner.login + ':' + run.head_branch
+              })
+              const matches = data.filter(p => p.head.sha === head && p.head.repo?.id === source.id)
+              if (matches.length !== 1) return
+              pr = matches[0]
+            }
+            const pull_number = pr.number
+            const {data: latest} = await github.rest.pulls.get({owner,repo,pull_number})
+            if (latest.state !== 'open' || latest.head.sha !== head) return
+            const {data: diff} = await github.rest.repos.compareCommitsWithBasehead({
+              owner,repo,basehead: latest.base.sha + '...' + head, per_page: 1
+            })
+            // Treat artifacts strictly as data. Never publish their Markdown or run PR code.
+            const file = process.env.RUNNER_TEMP + '/measurements/quality.json'
+            const stat = fs.lstatSync(file)
+            if (!stat.isFile() || stat.size > 512000) throw Error('Invalid measurement artifact')
+            const q = JSON.parse(fs.readFileSync(file,'utf8'))
+            if (q.head !== head || q.base !== diff.merge_base_commit.sha) return
+            const num = n => {
+              if (!Number.isFinite(n) || n < 0 || n > 1e12) throw Error('Invalid measurement')
+              return n
+            }
+            const label = s => String(s).replace(/[^a-zA-Z0-9_./: ()+-]/g,'?').slice(0,140)
+            const site = r => '`' + label(r.path) + ':' + num(r.line) + '` · `' + label(r.function) + '`'
+            const pct = n => n === null ? '—' : (num(n)*100).toFixed(2)+'%'
+            const signed = n => (n>0?'+':'')+n.toFixed(2)
+            const marker = '<!-- impact-cli:quality:v1 -->'
+            const url = context.serverUrl+'/'+owner+'/'+repo+'/actions/runs/'+(run?.id || context.runId)
+            const lines = [marker, '## Quality drift · `'+head.slice(0,8)+'`', '',
+              '**+'+num(q.added)+' / −'+num(q.deleted)+'** · Net '+(q.added-q.deleted)+' · '+(q.added+q.deleted)+' lines of churn',
+              '', '| Changed Python files · '+num(q.python_files)+' | Before | After | Change |',
+              '|---|---:|---:|---:|']
+            for (const key of ['erosion','verbosity']) {
+              const a=q.before[key], b=q.after[key]
+              const delta=a===null || b===null ? '—' : signed((b-a)*100)+' pp'
+              lines.push('| '+key+' | '+pct(a)+' | '+pct(b)+' | '+delta+' |')
+            }
+            const trials=q.mutations.slice(0,20)
+            const count=status=>trials.filter(t=>t.outcome===status).length
+            const killed=count('killed'), survived=count('survived'), total=killed+survived
+            lines.push('', '**Mutation sample** · '+(total?killed+'/'+total+' killed · '+survived+' survived':'No conclusive trials')+' · '+(trials.length-total)+' inconclusive')
+            for (const t of trials.filter(t=>t.outcome==='survived')) lines.push('- Survived at '+site(t))
+            if (q.ranking.length) lines.push('', '**CRAP1 · changed functions**', '', '| Function | Before | After | Change |', '|---|---:|---:|---:|')
+            for (const r of q.ranking.slice(0,5)) {
+              const a=r.before, b=r.crap
+              const prev=a===null?'—':num(a).toFixed(2)
+              const next=b===null?'CC only '+num(r.cc):num(b).toFixed(2)
+              lines.push('| '+site(r)+' | '+prev+' | '+next+' | '+(a===null||b===null?'—':signed(b-a))+' |')
+            }
+            lines.push('', '[Full Impact report and test evidence]('+url+') · Advisory · Compared with `'+q.base.slice(0,8)+'`')
+            const body=lines.join('\n')
+            const params={owner,repo,issue_number:pull_number}
+            const comments=await github.paginate(github.rest.issues.listComments,{...params,per_page:100})
+            const prior=comments.find(c=>c.user?.login==='github-actions[bot]' && c.body?.startsWith(marker))
+            const {data: current}=await github.rest.pulls.get({owner,repo,pull_number})
+            if (current.state!=='open'||current.head.sha!==head||current.base.sha!==latest.base.sha)return
+            if (!prior) await github.rest.issues.createComment({...params,body})
+            else if (prior.body!==body) await github.rest.issues.updateComment({owner,repo,comment_id:prior.id,body})

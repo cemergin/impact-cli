@@ -20,6 +20,11 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
+- Attach revision-matched quality drift, CRAP1 and mutation evidence to the board and PR report. Run an advisory comparison and update a single score comment on Impact pull requests.
+
+- Inspect module links, call sites, static test calls, key changes and folder totals. Navigate file diffs with the keyboard and keep the call map camera on resize.
+- Copy offline Markdown prompts from the board or run `impact prompt`. Use `--json` for structured agent context without raw diffs. Shared PR summaries include a source-free prompt.
+
 - Expand and collapse the lines between edits in the inline preview and full diff, with line numbers and syntax highlighting.
 - Mark changed files as reviewed across the board and resume in the same browser. Each file resets independently when its diff changes.
 

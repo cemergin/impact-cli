@@ -22,6 +22,44 @@ def analyze(old, new, configs=(None, None)):
 
 
 class Structure(unittest.TestCase):
+    def test_roles_bounded_sites_and_separate_test_calls(self):
+        methods = "".join(f"def a{i:02d}(): return cost()\n" for i in range(25))
+        old = {
+            "src/shop/pay.py": "from lib.price import cost\n" + methods,
+            "lib/price.py": "def cost(): return 2\n",
+            "tests/test_cost.py": "from shop.pay import z\ndef test_pay(): z()\n",
+        }
+        new = {
+            **old,
+            "docs/guide.md": "hello",
+            "src/shop/pay.py": old["src/shop/pay.py"] + "def z(): return cost()\n",
+        }
+        data = analyze(old, new)
+        graph = data["structure"]["module_graph"]["after"]
+        nodes = {n["id"]: n for n in graph["nodes"]}
+        self.assertEqual(nodes["shop"]["role"], "code")
+        self.assertEqual(nodes["tests"]["role"], "tests")
+        self.assertEqual(nodes["docs"]["role"], "support")
+        self.assertEqual(nodes["shop"]["covered_by_tests"], 1)
+        (edge,) = graph["edges"]
+        self.assertEqual(
+            (edge["calls"], edge["changed_calls"], len(edge["sites"])), (26, 1, 20)
+        )
+        self.assertEqual(
+            edge["sites"][0][:3], ["src/shop/pay.py#z", "lib/price.py#cost", 27]
+        )
+        self.assertIn(edge["sites"][1][0], graph["site_nodes"])
+        self.assertEqual(
+            graph["test_edges"], [dict(source="tests", target="shop", calls=1, tests=1)]
+        )
+        self.assertEqual(data["structure"]["module_graph"]["before"]["test_edges"], [])
+        self.assertEqual(
+            graph,
+            analyze(old, dict(reversed(list(new.items()))))["structure"][
+                "module_graph"
+            ]["after"],
+        )
+
     def test_monorepo_dependencies_ignore_tests_and_preserve_ci_names(self):
         old = {
             "package.json": "",

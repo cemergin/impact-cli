@@ -1,5 +1,6 @@
 """Snapshot-local display groups. Inferred names never change CI rules or resolution."""
 
+from bisect import insort
 from collections import Counter, defaultdict
 from fnmatch import fnmatchcase
 from posixpath import basename, dirname
@@ -16,6 +17,7 @@ MANIFESTS = {
     "go.mod",
     "Cargo.toml",
 }
+MAX_EDGE_SITES = 20
 MAX_TREE_NODES = 120
 MAX_MANIFEST_ROOTS = 40
 
@@ -168,8 +170,21 @@ def snapshot(data, side, index, tree):
                 risks[owner] = max(risks[owner], n.get("risk", 0))
     for e in graph["entries"]:
         entries[graph["nodes"][e["path"][0]]["structure_module"]] += 1
+    code_groups = {
+        owners[p] for p in owners if p in index.units and not index.units[p].test
+    }
+    test_groups = {
+        owners[p] for p in owners if p in index.units and index.units[p].test
+    }
+    coverage = test_coverage(graph)
     for name, g in groups.items():
         g.update(
+            role="code"
+            if name in code_groups
+            else "tests"
+            if name in test_groups
+            else "support",
+            covered_by_tests=coverage.get(name, 0),
             files_total=counts[name],
             files_changed=edits[name],
             unmapped_changed=unmapped[name],
@@ -183,6 +198,21 @@ def snapshot(data, side, index, tree):
             if name in context
             else "unchanged",
         )
+    violations = data["boundary_violations"] if side == "after" else []
+    edges, test_edges = dependencies(index, owners, graph, violations, data["changes"])
+    # Boundary endpoints outside the reverse slice still need a review destination.
+    from .graph import describe
+
+    endpoints = {key for e in edges.values() for site in e["sites"] for key in site[:2]}
+    site_nodes = {
+        k: dict(
+            **describe(index, index.symbols[k]),
+            structure_module=owners[index.symbols[k].path],
+        )
+        for k in sorted(
+            endpoints - graph["nodes"].keys() - graph["call_targets"].keys()
+        )
+    }
     return dict(
         paths=paths,
         owners=owners,
@@ -190,32 +220,60 @@ def snapshot(data, side, index, tree):
         files=files,
         prod=prod,
         dirs={d for p in paths for d in parents(p)},
-        edges=dependencies(
-            index, owners, graph, data["boundary_violations"] if side == "after" else []
-        ),
+        edges=edges,
+        test_edges=test_edges,
+        site_nodes=site_nodes,
     )
 
 
-def dependencies(index, owners, graph, violations):
-    names = {
-        k: owners[s.path]
-        for k, s in index.symbols.items()
-        if s.path in owners and not index.units[s.path].test
-    }
+def test_coverage(graph):
+    """Count distinct candidate tests reaching changed production symbols per group."""
+    back = defaultdict(set)
+    seeds = defaultdict(set)
+    for caller, target, *_ in graph["edges"]:
+        back[target].add(caller)
+    for key, node in graph["nodes"].items():
+        if not node["depth"] and not node["test"]:
+            seeds[node["structure_module"]].add(key)
+    counts = {}
+    for name, seen in seeds.items():
+        pending = list(seen)
+        tests = set()
+        for key in pending:
+            tests.update(graph["test_callers"].get(key, ()))
+            for parent in back[key] - seen:
+                seen.add(parent)
+                pending.append(parent)
+        counts[name] = len(tests)
+    return counts
+
+
+def dependencies(index, owners, graph, violations, changes):
+    names = {k: owners[s.path] for k, s in index.symbols.items() if s.path in owners}
+    tests = {k for k in names if index.units[index.symbols[k].path].test}
+    coverage = defaultdict(lambda: [0, set()])
     flagged = {(a, b) for v in violations for a, b, *_ in v["sites"]}
     edges = {}
     for a, links in index.adj.items():
         if a not in names:
             continue
-        for b, _, _ in links:
-            if b not in names or names[a] == names[b]:
+        for b, line, kind in links:
+            if b not in names or b in tests:
                 continue
             pair = names[a], names[b]
+            if a in tests:
+                coverage[pair][0] += 1
+                coverage[pair][1].add(a)
+                continue
+            if names[a] == names[b]:
+                continue
             if pair not in edges:
                 edges[pair] = dict(
                     source=pair[0],
                     target=pair[1],
                     calls=0,
+                    changed_calls=0,
+                    sites=[],
                     symbols=set(),
                     in_slice=False,
                     is_violation=False,
@@ -224,10 +282,21 @@ def dependencies(index, owners, graph, violations):
             edge["calls"] += 1
             edge["symbols"].add(a)
             edge["in_slice"] |= a in graph["nodes"] or b in graph["nodes"]
-            edge["is_violation"] |= (a, b) in flagged
+            violation = (a, b) in flagged
+            changed = a in changes or b in changes
+            edge["is_violation"] |= violation
+            edge["changed_calls"] += changed
+            sites = edge["sites"]
+            insort(sites, (not violation, not changed, a, b, line, kind))
+            if len(sites) > MAX_EDGE_SITES:
+                sites.pop()
     for e in edges.values():
         e["symbols"] = len(e["symbols"])
-    return edges
+        e["sites"] = [list(site[2:]) for site in e["sites"]]
+    return edges, [
+        dict(source=a, target=b, calls=n, tests=len(keys))
+        for (a, b), (n, keys) in sorted(coverage.items())
+    ]
 
 
 def summarize(data, left, right, trees):
@@ -283,6 +352,8 @@ def summarize(data, left, right, trees):
             )
             edges.append(e)
         active = {name for name, g in groups.items() if g["status"] != "unchanged"}
+        active.update(n for n, g in groups.items() if g["role"] == "code")
+        active.update(e["source"] for e in v["test_edges"])
         active.update(name for pair in v["edges"] for name in pair)
         active.update(
             sorted(
@@ -292,7 +363,10 @@ def summarize(data, left, right, trees):
             )[:MAX_MANIFEST_ROOTS]
         )
         result["module_graph"][side] = dict(
-            nodes=[groups[n] for n in sorted(active)], edges=edges
+            nodes=[groups[n] for n in sorted(active)],
+            edges=edges,
+            test_edges=v["test_edges"],
+            site_nodes=v["site_nodes"],
         )
     return result
 

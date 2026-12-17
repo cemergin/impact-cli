@@ -113,6 +113,33 @@ def downstream(): return changed()
         self.assertIn('id="walk"', board)
         self.assertIn("<main hidden>", board)
         self.assertIn(".currentCard{", board)
+        self.assertNotIn("/*prompt*/", board)
+        for name in (
+            "copyPrompt",
+            "drawModuleMap",
+            "boundarySites",
+            "diffKey",
+            "dialog.onclick",
+            "manualPrompt",
+        ):
+            self.assertIn(name, board)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_module_layout_handles_cycles_and_disconnected_groups(self):
+        script = (Path(__file__).parents[1] / "src/impact_cli/structure.js").read_text()
+        setup = "const report={unmapped:[]},ResizeObserver=class{};"
+        harness = """
+const assert=require('node:assert/strict');
+const nodes=['one','two','three','four'].map(id=>({id}));
+const edges=[[0,1],[1,2],[2,0],[1,1]].map(([a,b])=>({source:nodes[a].id,target:nodes[b].id}));
+const cols=moduleColumns(nodes,edges);
+assert.deepEqual(cols.map(col=>col.map(n=>n.id)),[['one','four'],['two'],['three']]);
+assert.deepEqual(moduleColumns(nodes,edges),cols);
+assert.deepEqual(moduleColumns(nodes,[]),[nodes]);
+"""
+        subprocess.run(
+            ["node", "-"], input=setup + script + "\n" + harness, text=True, check=True
+        )
 
     def test_added_removed_and_no_newline(self):
         cases = {
