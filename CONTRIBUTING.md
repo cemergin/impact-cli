@@ -38,7 +38,7 @@ Use synthetic fixtures. Keep generated reports, credentials, local paths and app
 
 ## Quality drift on pull requests
 
-Open a pull request for changes and include its Impact report. The advisory Ubuntu workflow measures the merge base and PR head. It writes the drift summary to GitHub Actions and attaches the Markdown report and revision-bound JSON as the **impact-review** artifact. It has read-only permissions and never posts comments or uploads the source-bearing board.
+Open a pull request for changes and include its Impact report. The advisory Ubuntu workflow measures the merge base and PR head. It writes the drift summary to GitHub Actions and attaches the Markdown report and revision-bound JSON as the **impact-review** artifact. The measurement job has read-only permissions and never uploads the source-bearing board. A separate GitHub Actions job reads the numeric results, checks the PR revision, and updates one bot comment. It never checks out the branch or republishes artifact Markdown. Fork and Dependabot runs use the publisher on the default branch after the read-only job finishes.
 
 For a trusted branch, run these commands from the repository root, replacing 123 with the PR number.
 

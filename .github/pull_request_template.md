@@ -12,4 +12,4 @@ Call out any limitations or compatibility changes. Use synthetic fixtures or thi
 
 ## Impact report
 
-Link the generated report with quality drift and mutation evidence. Mention any unavailable measurements.
+GitHub Actions posts quality drift and mutation evidence here. Mention any unavailable measurements.

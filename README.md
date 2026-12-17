@@ -108,7 +108,7 @@ Open **Modules** to inspect the selected revision. Click an edge count to review
 
 ### Quality drift
 
-Impact’s own pull requests include an advisory [quality report](CONTRIBUTING.md#quality-drift-on-pull-requests) with churn, erosion, verbosity, branch-based CRAP1 and sampled mutations. Open **Quality drift** above the board or expand the section in the PR report. The separate measurement step runs tests only when requested. Use `--quality FILE` with a PR or commit comparison to import matching evidence. Ordinary analysis never executes project tests.
+Impact’s own pull requests include an advisory [quality report](CONTRIBUTING.md#quality-drift-on-pull-requests) with churn, erosion, verbosity, branch-based CRAP1 and sampled mutations. GitHub Actions updates a single score comment on each PR. Open **Quality drift** above the board or expand the section in the PR report for details. The separate measurement step runs tests only when requested. Use `--quality FILE` with a PR or commit comparison to import matching evidence. Ordinary analysis never executes project tests.
 
 ### Copy a review prompt
 

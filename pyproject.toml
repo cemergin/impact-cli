@@ -38,4 +38,4 @@ quality = [
 ]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/impact_cli", "/benchmarks", "/tools", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/LICENSE", "/pyproject.toml", "/uv.lock"]
+include = ["/src/impact_cli", "/benchmarks", "/tools", "/.github/workflows", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/LICENSE", "/pyproject.toml", "/uv.lock"]

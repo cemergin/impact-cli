@@ -48,6 +48,11 @@ class Prompts(unittest.TestCase):
         self.assertIn("**Only in the new slice**", body)
         self.assertNotIn("**Only in the old slice**", body)
         self.assertIn("/price", body)
+        self.assertNotIn("+0 more", body)
+        data["after"]["entries"] = [
+            dict(data["after"]["entries"][0], name=f"/item/{i}") for i in range(11)
+        ]
+        self.assertIn("+1 more", summary(data, {"before": "x", "after": "y"}))
 
     def test_structured_context_for_agents(self):
         for target, scope in [
