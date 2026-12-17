@@ -327,3 +327,9 @@ button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{o
 }
 .isolates{display:flex;gap:4px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border);padding:6px 12px;background:white}
 .isolates small{margin-right:10px}.isolates [aria-current=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+
+.qualityDrift{margin-top:8px;font-size:12px;color:#4d5871}
+.qualityDrift summary{cursor:pointer;color:var(--accent);font-weight:600}
+.qualityBody{margin-top:7px;max-height:32vh;overflow:auto;overflow-wrap:anywhere;background:#f8f9fc;border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+.qualityBody p{margin:4px 0}.qualityBody h3{margin:12px 0 5px}
+#walk .qualityBody .textAction{display:block;text-align:left;padding:3px 0}

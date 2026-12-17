@@ -32,6 +32,10 @@ impact = "impact_cli.cli:main"
 
 [dependency-groups]
 dev = ["ruff==0.14.10"]
+quality = [
+    "ast-grep-py==0.51.4",
+    "coverage==7.18.0",
+]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src/impact_cli", "/benchmarks", "/tests", "/docs", "/examples", "/README.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/ROADMAP.md", "/LICENSE", "/pyproject.toml", "/uv.lock"]

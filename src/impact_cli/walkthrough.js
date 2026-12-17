@@ -433,6 +433,7 @@ function collapseRail(){toggleRail(false)}
 function initWalkthrough(){
   $('railToggle').onclick=()=>toggleRail(!$('rail').classList.contains('browsing'));
   fillIntro();
+  if(report.quality)qualityPanel(report.quality);
   promptButton($('metrics'),()=>promptTemplate.overview,report.pr_number?'Copy PR prompt':'Copy overview prompt');
   for(const [name,keys] of Object.entries(groups)){
     const b=put($('railTabs'),'button',name);b.dataset.name=name;
@@ -446,4 +447,29 @@ function initWalkthrough(){
   };
   setCategory(category);setWalk(true);renderStory();
   new ResizeObserver(drawConnections).observe($('story'));
+}
+
+function qualityPanel(q){
+  const box=put($('intro'),'details','','qualityDrift');
+  const killed=q.mutations.filter(m=>m.outcome==='killed').length;
+  const survived=q.mutations.filter(m=>m.outcome==='survived').length;
+  const label=put(box,'summary','Quality drift · '+(q.added+q.deleted)+' lines of churn');
+  if(killed+survived)put(label,'span',' · '+killed+'/'+(killed+survived)+' mutants killed');
+  const panel=put(box,'div','','qualityBody');
+  const percent=x=>x==null?'—':(100*x).toFixed(2)+'%';
+  put(panel,'p','Production source · +'+q.added+' / −'+q.deleted+' · net '+(q.added-q.deleted)+' · '+plural(q.python_files,'changed Python file'));
+  for(const metric of ['erosion','verbosity']){
+    const a=q.before[metric],b=q.after[metric];
+    put(panel,'p',(metric==='erosion'?'Erosion':'Verbosity')+' · '+percent(a)+' → '+percent(b)+(a!=null&&b!=null?' ('+((b-a)*100).toFixed(2)+' pp)':''));
+  }
+  if(q.ranking.length)put(panel,'h3','Changed functions · CRAP1');
+  for(const r of q.ranking){
+    const id=r.path+'#'+r.function;
+    const title=r.path+':'+r.line+' · '+r.function+' · '+(r.crap===null?'CC only '+r.cc:(r.before===null?'':r.before+' → ')+r.crap);
+    if(reviewNode(id))put(panel,'button',title,'textAction').onclick=()=>{box.open=false;setWalk(true);choose(id)};
+    else put(panel,'p',title);
+  }
+  put(panel,'h3','Mutation sample');
+  if(!q.mutations.length)put(panel,'p','No trials recorded.');
+  for(const m of q.mutations)put(panel,'p',m.outcome+' · '+m.path+':'+m.line+' · '+m.function+(m.test?' · '+m.test:''));
 }

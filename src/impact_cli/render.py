@@ -463,6 +463,14 @@ def summary(data, charts, images=None):
         )
     from .github import defuse_mentions
 
+    if data.get("quality"):
+        from .quality import markdown
+
+        lines.append(
+            "<details><summary>Quality drift and mutation tests</summary>\n\n"
+            + markdown(data["quality"])
+            + "\n\n</details>"
+        )
     # Only metadata goes to GitHub. Leave room for managed-comment markers.
     brief = prompt.overview(data)
     if len(brief) > 5500:

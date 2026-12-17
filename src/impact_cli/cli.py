@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 import math
-from . import cache, check, github, history, pr_writer, prompt, query
+from . import cache, check, github, history, pr_writer, prompt, quality, query
 from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
@@ -55,6 +55,12 @@ def arguments(argv):
         if name == "wiki":
             cmd.add_argument("--out", type=Path, required=True)
     local = commands.add_parser("analyze", help="Compare a checkout or two revisions")
+    for cmd in (pr, local):
+        cmd.add_argument(
+            "--quality",
+            type=Path,
+            help="Read a quality JSON report matching both commits",
+        )
     diff = commands.add_parser("diff", help="Print structural symbol changes")
     diff.add_argument("--json", action="store_true")
     watch = commands.add_parser(
@@ -244,6 +250,8 @@ def display(args, data, out):
         print(
             f"{len(data['changes'])} symbol changes · {len(data['after']['entries'])} entry bindings · {len(data['unmapped'])} unmapped files · risk {data['risk']}/100"
         )
+        if data.get("quality"):
+            print(quality.markdown(data["quality"]))
         commands = data.get("test_commands", [])
         if commands:
             print(f"Suggested test commands ({len(commands)})")
@@ -291,7 +299,14 @@ def analyze(args, repo, state, repeat=False):
     manifest = cache.manifest_path(out)
     receipts = state / "receipts.json"
     scip = args.scip.read_bytes() if args.scip else None
+    evidence = getattr(args, "quality", None)
+    if not evidence and head:
+        saved = state / "quality" / f"{base}-{head}.json"
+        if saved.is_file():
+            evidence = saved
+    measurements = quality.load(evidence.read_bytes(), base, head) if evidence else None
     scope = [
+        measurements,
         scope,
         args.history_commits,
         git(repo, "rev-parse", "--is-shallow-repository").strip().decode()
@@ -345,6 +360,8 @@ def analyze(args, repo, state, repeat=False):
             depth=args.depth,
             hunks=hunk_summary(patches),
         )
+        if measurements:
+            data["quality"] = measurements
         if project:
             data.update(project=project, pr_number=number, pr_title=title)
         if args.history_commits:

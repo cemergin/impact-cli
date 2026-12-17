@@ -106,6 +106,10 @@ In **Code diff**, use **j/k** or **n/p** for the next or previous hunk, **[** an
 
 Open **Modules** to inspect the selected revision. Click an edge count to review calls across a boundary. Choose a module for **Key changes** or **Files**. **Show test coverage** overlays resolved static calls from tests. A test caller does not prove that the test executed a particular branch. Docs and configuration stay in their own group, with file review marks and paths.
 
+### Quality drift
+
+Impact’s own pull requests include an advisory [quality report](CONTRIBUTING.md#quality-drift-on-pull-requests) with churn, erosion, verbosity, branch-based CRAP1 and sampled mutations. Open **Quality drift** above the board or expand the section in the PR report. The separate measurement step runs tests only when requested. Use `--quality FILE` with a PR or commit comparison to import matching evidence. Ordinary analysis never executes project tests.
+
 ### Copy a review prompt
 
 Use **Copy AI prompt** on a symbol, file, module or boundary. The overview button copies the comparison summary. Impact prepares Markdown locally and never sends it to an AI service. Review clipboard contents before sharing. Local symbol and file prompts can include source, limited to 120 and 160 diff lines respectively and 32,000 characters. GitHub comments include a collapsible, metadata-only prompt.
