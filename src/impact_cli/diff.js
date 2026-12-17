@@ -30,26 +30,28 @@ function* patchRows([oldStart,newStart,lines],key) {
 }
 
 // Count changes across every hunk. Surrounding context does not use the budget.
-// Keep only a bounded window so large files can stay collapsed cheaply.
+// Keep one line at each edge. Defer the rest until a second edit bounds the gap.
 function inlineChanges(patch,key){
-  let added=0,removed=0;
+  let added=0,removed=0,afterChange=false,pending=[];
   const rows=[];
-  for(const hunk of patch.hunks){
-    let prev=null,afterChange=false,started=false;
+  for(const [i,hunk] of patch.hunks.entries()){
+    if(i && rows.length && added+removed<INLINE_LIMIT){
+      pending.push({gap:patch.gaps?.[i-1]});
+      afterChange=false;
+    }
     for(const row of patchRows(hunk,key)){
       if(row.match){
         if(row.op==='+')added++;else removed++;
         if(added+removed>INLINE_LIMIT)continue;
-        if(!started&&rows.length)rows.push(null);
-        if(prev)rows.push(prev);
+        const before=pending.at(-1)?.op===' '?pending.pop():null;
+        if(rows.length && pending.length)rows.push({hidden:pending});
+        if(before)rows.push(before);
         rows.push(row);
-        started=true;afterChange=true;prev=null;
-      }else if(added+removed>INLINE_LIMIT)continue;
-      else if(row.op===' '&&afterChange){
-        rows.push(row);afterChange=false;
-      }else{
-        if(prev||row.op!==' ')started=false;
-        prev=row.op===' '?row:null;
+        pending=[];afterChange=true;
+      }else if(added+removed<=INLINE_LIMIT){
+        if(row.op===' ' && afterChange)rows.push(row);
+        else if(!rows.length)pending=[row];
+        else if(added+removed<INLINE_LIMIT)pending.push(row);
         afterChange=false;
       }
     }
@@ -85,6 +87,44 @@ function sourceText(parent,path,old,next,value){
   source.append(decoder.decode(bytes.subarray(start)));
 }
 
+function codeLine(parent,path,{op,old,next,value},inline){
+  const line=put(parent,'div','',inline?'inlineLine':'codeRow');
+  if(op!==' ')line.classList.add(op==='+'?'inserted':'deleted');
+  put(line,'span',old??'','gutter');
+  put(line,'span',next??'','gutter');
+  put(line,'span',op,inline?'gutter':'sign');
+  sourceText(line,path,old,next,value);
+  if(!inline && !value.endsWith('\n'))put(parent,'div','No newline at end of file','noNewline');
+  return line;
+}
+
+// A preview can fold both rows already in the patch and whole inter-hunk spans.
+function contextGap(parent,path,items,inline){
+  const count=items.reduce((n,item)=>n+(item.op?1:item.gap?.[2].length||0),0);
+  const notice='More context unavailable · 8 MB preview limit';
+  if(!count){put(parent,'div',notice,'hunk');return}
+  const label=count+(count===1?' line':' lines');
+  const toggle=put(parent,'button','⋯ Show '+label,'gapToggle');
+  const content=put(parent,'section','','gapContent');
+  content.hidden=true;
+  toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>{
+    if(!content.childNodes.length){
+      const fragment=document.createDocumentFragment();
+      for(const item of items){
+        if(item.op)codeLine(fragment,path,item,inline);
+        else if(item.gap){
+          for(const row of patchRows(item.gap))codeLine(fragment,path,row,inline);
+        }else put(fragment,'div',notice,'hunk');
+      }
+      content.append(fragment);
+    }
+    content.hidden=!content.hidden;
+    toggle.textContent=(content.hidden?'⋯ Show ':'⌃ Collapse ')+label;
+    toggle.setAttribute('aria-expanded',String(!content.hidden));
+  };
+}
+
 function previewDiff(parent,path,key){
   const patch=patches.get(path);
   if(!patch?.hunks?.length){
@@ -111,11 +151,8 @@ function previewDiff(parent,path,key){
     title.setAttribute('aria-expanded',String(!preview.hidden));
   };
   for(const row of rows){
-    if(!row){put(preview,'div','…','hunk');continue}
-    const {op,old,next,value}=row;
-    const line=put(preview,'div','',op==='+'?'inserted':op==='-'?'deleted':'');
-    for(const v of [old??'',next??'',op])put(line,'span',v,'gutter');
-    sourceText(line,path,old,next,value);
+    if(row.hidden)contextGap(preview,path,row.hidden,true);
+    else codeLine(preview,path,row,true);
   }
   if(more>0){
     const reveal=put(preview,'button','Open full diff · '+more+' more changed '+(more===1?'line':'lines')+' ↗','showRemaining');
@@ -137,21 +174,17 @@ function showPatch(path,key) {
   hunkAnchors = [];
   let firstMatch = -1;
   const fragment = document.createDocumentFragment();
-  for (const hunk of patch.hunks || []) {
+  for (const [i,hunk] of (patch.hunks || []).entries()) {
+    if(i)contextGap(fragment,path,[{gap:patch.gaps?.[i-1]}],false);
     const [oldStart,newStart]=hunk;
     const anchor=put(fragment,'div','@@  −'+oldStart+'   +'+newStart+'  @@','hunk');
     hunkAnchors.push(anchor);
-    for (const {op,old,next,value,match} of patchRows(hunk,key)) {
-      const row=put(fragment,'div','',op==='+'?'codeRow inserted':op==='-'?'codeRow deleted':'codeRow');
-      if (key && match) {
+    for (const change of patchRows(hunk,key)) {
+      const row=codeLine(fragment,path,change,false);
+      if (key && change.match) {
         row.classList.add('inSymbol');
         if (firstMatch===-1) firstMatch=hunkAnchors.length-1;
       }
-      put(row,'span',old??'','gutter');
-      put(row,'span',next??'','gutter');
-      put(row,'span',op,'sign');
-      sourceText(row,path,old,next,value);
-      if (!value.endsWith('\n')) put(fragment,'div','No newline at end of file','noNewline');
     }
   }
   if (!hunkAnchors.length) put(fragment,'p',patch.notice || 'No textual difference.','notice');

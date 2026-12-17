@@ -90,7 +90,7 @@ Use `--open` to launch the correct board in your default browser. Omit it for te
 | `impact analyze --head HEAD --open` | `impact/<short-head>/board.html` |
 | `impact pr 123 --open` | `impact/pr-123/board.html` |
 
-Use `--out` to change the destination. Use `impact ui` to reopen the last board in this worktree. The default parent is `$(git rev-parse --absolute-git-dir)/impact`. Existing `.impact/` reports remain untouched. Keep custom output directories out of version control. **The offline board embeds source diffs.** It stays local when you post a report.
+Use `--out` to change the destination. Use `impact ui` to reopen the last board in this worktree. The default parent is `$(git rev-parse --absolute-git-dir)/impact`. Existing `.impact/` reports remain untouched. Keep custom output directories out of version control. **The offline board embeds source diffs and code between edits.** It stays local when you post a report.
 
 ### Review the change
 
@@ -98,7 +98,7 @@ Start in **Review**. The sidebar separates production changes from tests and fil
 
 Check **Reviewed** beside a file or above its diff to track your progress. One mark covers the entire file across Review, Modules and Code diff. Marks stay in this browser and reset for a file when either version of its contents changes. They do not submit a GitHub review. If browser storage is unavailable, the board shows **This tab only**.
 
-Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
+Expand an **Entry point** for a step-by-step path with source lines. Up to 30 added and removed lines appear automatically above the tabs. The count includes every hunk for the selected method and excludes unchanged context. Larger edits show the first 30 changed lines and the remaining count. Click **⋯ Show lines** between edits to expand the intervening code in place. Click **Collapse** to fold it again. The offline board reserves its 8 MB preview budget for edits first. Syntax colors distinguish keywords, types, functions, literals, and comments. Click an underlined call in either diff view to review the changed method it resolves to. Use **Back** to return to the caller. Choose **Open full diff** to jump to the method in the full file diff. **Files** includes edits outside recognized methods. Use **Tests** to find candidate test callers and **Review notes** to check analysis limits.
 
 ![The full diff highlights Python syntax and links the changed replace method in cache.py](docs/images/diff.png)
 
