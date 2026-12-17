@@ -60,7 +60,7 @@ cd impact-cli
 impact analyze --base fded6c8 --head db2fc39 --open
 ```
 
-In **Review**, select **cli.py → run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
+In **Review**, filter by `cli.py` and select **run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
 
 Check **Files** for edits outside recognized methods, including migrations and configuration. Open **Review notes** to see where the analysis was incomplete.
 
@@ -98,7 +98,7 @@ Choose **View diff** on `_test_commands`. The old pattern matching gives way to 
 
 ## Give a coding agent focused context
 
-Choose **Copy AI prompt** on a method, file, module, or boundary. For structured evidence, run these commands in the demo clone. The first command selects the original comparison again.
+Choose **Copy AI prompt** on a method, file, module, or boundary. The default is **Explain**. Choose **Review** for potential regressions or **Tests** for test cases and expected outcomes, then click the copy button. The CLI accepts the same choices with `--mode explain`, `--mode review`, or `--mode tests`. For structured evidence, run these commands in the demo clone. The first command selects the original comparison again.
 
 ```sh
 impact analyze --base fded6c8 --head db2fc39
@@ -130,7 +130,7 @@ GitHub Actions maintains a separate [quality comment on each Impact PR](https://
 
 ![Quality drift on PR 5 shows erosion falling from 67.24% to 53.22%, rising CRAP1 for analyze, and all five sampled mutations caught by tests.](docs/images/quality.png)
 
-On [PR #5](https://github.com/cemergin/impact-cli/pull/5), the tests caught all five sampled mutations, while the CRAP1 score for `analyze` rose from 37.591 to 45.261. Expand **Quality drift** and click the function to inspect the change.
+On [PR #5](https://github.com/cemergin/impact-cli/pull/5), the tests caught all five sampled mutations, while the CRAP1 score for `analyze` rose from 37.59 to 45.26. Expand **Quality drift** and click the function to inspect the change.
 
 To add scores to a local board, download and extract **impact-review** from the matching **Quality drift** workflow run. Pass its `quality.json` to `impact pr 123 --quality /path/to/quality.json --open`. Both commits must match. [Measuring quality locally](CONTRIBUTING.md#quality-drift-on-pull-requests) runs project tests, so use a trusted checkout. Ordinary analysis never runs them.
 

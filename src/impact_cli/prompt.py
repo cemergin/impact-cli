@@ -68,18 +68,28 @@ def field(label, values, limit=10):
     )
 
 
-def heading(data, intent, title):
+def heading(data, title):
     return [
-        INTENTS[intent],
-        GUIDANCE,
         f"## {title}",
         f"- **Revisions** {clean(data['base'][:12])} → {clean(data['head'][:12])}",
     ]
 
 
 def overview(data, intent="explain"):
+    body = "\n".join([INTENTS[intent], GUIDANCE, overview_body(data)])
+    return body + ("\n\n" + QUESTIONS if intent == "explain" else "")
+
+
+def review_signals(detail):
+    if "fan_in" not in detail:
+        return ""
+    callers, delta = detail["fan_in"], detail["call_delta_count"]
+    return f" · {callers} caller{'s' if callers != 1 else ''} · {delta} changed call{'s' if delta != 1 else ''}"
+
+
+def overview_body(data):
     lines = heading(
-        data, intent, "Pull request" if data.get("pr_number") else "Change overview"
+        data, "Pull request" if data.get("pr_number") else "Change overview"
     )
     scope = data.get("structure", {}).get("containment", {})
     lines.append(
@@ -98,10 +108,11 @@ def overview(data, intent="explain"):
         lines.append(
             f"- {clean(k)} · {clean(n['path'])}:{n['line']}-{n['last']} · Risk {n.get('risk', 0)}/100"
         )
+        lines[-1] += review_signals(data.get("change_details", {}).get(k, {}))
         if n["path"] not in files:
             files.append(n["path"])
     deltas = data.get("call_deltas", {})
-    for k in sorted(deltas)[:4]:
+    for k in sorted(deltas, key=lambda k: (-sum(map(len, deltas[k].values())), k))[:4]:
         d = deltas[k]
         changes = [
             sign + clean(t)
@@ -149,7 +160,7 @@ def overview(data, intent="explain"):
             "Inspect locally in the matching checkout.\n"
             + fenced(shlex.join(["git", "diff", rev, "--", *paths]), "sh")
         )
-    return "\n".join(lines) + ("\n\n" + QUESTIONS if intent == "explain" else "")
+    return "\n".join(lines)
 
 
 def diff_block(data, path, patch, key=None):
@@ -361,7 +372,7 @@ def architecture(data, side, target):
 def build(data, target=None, *, patches=None, intent="explain", side=None):
     if not target:
         return overview(data, intent)
-    lines = heading(data, intent, "Change")
+    lines = [INTENTS[intent], GUIDANCE, *heading(data, "Change")]
     files = data["changed_files"]
     if target in files:
         patch = (patches or {}).get(target, {})

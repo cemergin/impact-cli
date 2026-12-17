@@ -137,6 +137,20 @@ def closure(adj, root):
     return seen
 
 
+def call_impact(data, index, key):
+    callers = {
+        caller
+        for caller, *_ in index.back.get(key, ())
+        if caller != key and not index.units[index.symbols[caller].path].test
+    }
+    if data["changes"][key] in ("added", "removed"):
+        # All outgoing links appeared or disappeared with this function.
+        delta = len({(dest, via) for dest, _, via in index.adj.get(key, ())})
+    else:
+        delta = sum(map(len, data["call_deltas"].get(key, {}).values()))
+    return len(callers), delta
+
+
 def analyze(data, left, right):
     architecture(data, left, right)
     changes = data["changes"]
@@ -153,19 +167,16 @@ def analyze(data, left, right):
             "signature",
             "signature+body",
             "renamed",
-            "added",
             "removed",
-        )
+        ) or (info["change_kind"] == "added" and bool(right.symbols[k].routes))
     ordered = []
     for name, index in [("after", right), ("before", left)]:
         side = data[name]
         nodes = side["nodes"]
-        parents, children = defaultdict(set), defaultdict(set)
+        parents = defaultdict(set)
         for a, b, *_ in side["edges"]:
             parents[b].add(a)
-            children[a].add(b)
         entries = Counter(e["path"][0] for e in side["entries"])
-        priorities = []
         for k, node in nodes.items():
             node["ambiguous_candidates"] = {}
             gaps = Counter(g[0] for g in node["gaps"])
@@ -185,36 +196,42 @@ def analyze(data, left, right):
                 count = sum(entries[r] for r in reachable)
                 modules = {nodes[r]["module"] for r in reachable}
                 tested = any(r in side["test_callers"] for r in reachable)
+                fan_in, delta = call_impact(data, index, k)
                 score = min(
                     100,
                     10 * min(count, 4)
                     + 10 * min(3, len(modules) - 1)
                     + 20 * info["contract_changed"]
-                    + 10 * (not tested),
+                    + 10 * (not tested)
+                    + 2 * min(fan_in, 5)
+                    + min(delta * (1 if changes[k] in ("added", "removed") else 2), 10),
                 )
                 info.update(
                     entries_reaching=count,
                     modules_reaching=sorted(modules),
                     candidate_test=tested,
+                    fan_in=fan_in,
+                    call_delta_count=delta,
                     risk=0 if node["test"] else score,
                 )
             node.update(change_kind=info["change_kind"], risk=info["risk"])
             if not node["test"] and (name == "after" or k not in right.symbols):
-                priorities.append(k)
-
-        def priority(k):
-            return (-details.get(k, {}).get("risk", 0), k)
-
-        order = postorder(
-            sorted(priorities, key=priority),
-            {k: sorted(v, key=priority) for k, v in children.items()},
-        )
-        targets = set(priorities)
-        ordered.extend(k for k in order if k in targets)
+                ordered.append(k)
         counts = side["gap_counts"]
         side["resolution"] = resolution(counts)
     data["risk"] = max((d["risk"] for d in details.values()), default=0)
-    data["reading_order"] = ordered
+
+    def priority(k):
+        d = details[k]
+        return (
+            changes[k] == "removed",
+            -d["risk"],
+            -d["call_delta_count"],
+            -d["fan_in"],
+            k,
+        )
+
+    data["reading_order"] = sorted(ordered, key=priority)
     data["modules"] = sorted(
         {
             n["module"]

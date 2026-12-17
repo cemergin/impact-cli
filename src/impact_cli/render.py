@@ -239,6 +239,7 @@ def certificate(data):
         node = data["after"]["nodes"].get(k) or data["before"]["nodes"][k]
         lines.append(
             f"- [ ] `{safe(node['label'])}` · {d['change_kind']} · risk {d['risk']} · {d['entries_reaching']} bindings"
+            + prompt.review_signals(d)
             + (" · check coverage" if not d["candidate_test"] else "")
         )
     structure = data.get("structure")
@@ -535,8 +536,8 @@ def report_files(data, patches=None, *, trees=None):
             Path(__file__).with_name(asset + ".js").read_text(encoding="utf8"),
         )
     template = dict(
-        overview=prompt.overview(data),
-        intro=prompt.INTENTS["explain"],
+        overview=prompt.overview_body(data),
+        intents=prompt.INTENTS,
         guidance=prompt.GUIDANCE,
         questions=prompt.QUESTIONS,
     )

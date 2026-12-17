@@ -6,10 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Changed
 
+- Rank review targets by contract changes, reach, distinct callers, and changed calls. Newly added helpers no longer automatically count as contract changes. Existing `--max-risk` gates may see different scores.
+- Group inline DOM event arrows with their enclosing functions. Keep their calls and line links.
+- Choose Explain, Review, or Tests when copying a board prompt. Quality drift now explains how to read the metrics and shows CRAP1 to two decimal places.
+
 - Reports now use schema 2 and default to the worktree’s Git directory under `impact/`. Existing reports are left in place. Use `impact ui` to reopen the latest board.
 - Normalize syntax fingerprints and distinguish body, contract, route, move, rename and resolved-target changes. Unambiguous Kotlin symbols no longer include parameter types in their keys.
 
 ### Fixed
+
+- Include direct callers in copied prompts, format test-boundary bullets consistently, and skip missing module endpoints in filtered reports.
 
 - Inspect Python test declarations and imports to select a runner. Ignore fixture text and skip helper modules without tests.
 
