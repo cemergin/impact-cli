@@ -299,6 +299,7 @@ function renderStory(){
     const keys=Object.keys(report.changes).filter(k=>reviewNode(k).path===focusFile).sort(reviewSort);
     if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
     for(const k of keys)put(story,'button',method(k),'fileMethod').onclick=()=>choose(k);
+    reviewLinks(focusFile,keys,null);
     previewDiff($('evidence'),focusFile,null);return;
   }
   const n=reviewNode(focusKey),ins=compareLinks(focusKey,'incoming'),outs=compareLinks(focusKey,'outgoing');
@@ -314,7 +315,6 @@ function renderStory(){
   }
   put(row,'span','','spacer');
   reviewCheckbox(row,n.path,true);promptButton(row,()=>symbolPrompt(focusKey));
-  if(oldSide.nodes[focusKey]||newSide.nodes[focusKey])put(row,'button','Show in map ↗','textAction').onclick=()=>openMap(focusKey);
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
   for(const [target,middle] of via.slice(0,3)){
     const note=put(story,'div','','redirectNote');
@@ -336,6 +336,7 @@ function renderStory(){
   requestAnimationFrame(drawConnections);
   if(report.changes[focusKey]&&patches.has(n.path))previewDiff($('evidence'),n.path,focusKey);
   evidenceTabs(n,reach);
+  reviewLinks(n.path,[focusKey],n);
 }
 
 

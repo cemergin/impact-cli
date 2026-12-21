@@ -79,9 +79,11 @@ const classBoard=(()=>{
   }
   function focus(id){
     if(!graph.nodes.has(id))return;
-    folderStack.length=0;root=picked=id;
+    // A direct jump must keep its card visible even in a large neighborhood.
+    folderStack.length=0;grouped=false;root=picked=id;
     if(current().test)$('classTests').checked=true;
     scope.value='focus';search.value='';results.hidden=true;build();
+    locateCard(id);
   }
   function select(id,locate=false){
     if(id!=null&&id<0){
@@ -91,14 +93,15 @@ const classBoard=(()=>{
     }
     if(id!=null&&!pos.has(id)){focus(id);return}
     picked=id;details();
-    if(id!=null&&locate){
-      const pt=pos.get(id),[w,h]=bounds();
-      if(z<.65||pt.x*z+panX<0||(pt.x+classW)*z+panX>w||pt.y*z+panY<0||(pt.y+classH)*z+panY>h){
-        z=Math.max(z,.94);panX=w/2-(pt.x+classW/2)*z;panY=h/2-(pt.y+classH/2)*z;
-        autoFit=false;
-      }
-    }
+    if(id!=null&&locate)locateCard(id);
     paint();
+  }
+  function locateCard(id){
+    const pt=pos.get(id),[w,h]=bounds();
+    if(z<.65||pt.x*z+panX<0||(pt.x+classW)*z+panX>w||pt.y*z+panY<0||(pt.y+classH)*z+panY>h){
+      z=Math.max(z,.94);panX=w/2-(pt.x+classW/2)*z;panY=h/2-(pt.y+classH/2)*z;
+      autoFit=false;
+    }
   }
   function panel(on){
     inspect.hidden=!on;$('classPanel').setAttribute('aria-expanded',String(on));

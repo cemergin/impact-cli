@@ -62,6 +62,10 @@ impact analyze --base fded6c8 --head db2fc39 --open
 
 In **Review**, filter by `cli.py` and select **run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
 
+Use the shortcuts under the filename to open the selected method in **Call map**, its enclosing type in **Types** or **Class map**, its module in **Modules**, or its patch in **Code diff**. Only related views appear. A menu lets you choose among multiple matches. Removed symbols open in **Before**. Click **Review** to return to the same selection.
+
+Jump straight to **Entry points**, **Tests**, or **Review notes** from above the graph, even when the diff is long.
+
 Check **Files** for edits outside recognized methods, including migrations and configuration. Open **Review notes** to see where the analysis was incomplete.
 
 ### Where is this method called?
