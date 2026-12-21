@@ -76,11 +76,11 @@ The list includes resolved calls in unchanged files and tests, even outside the 
 
 ### Which types depend on this change?
 
-Open **Types** on the same comparison and select **Unit**. Three functions construct it. Follow the arrow on the right to see how it constructs **Symbol**. Turn on **Include tests** to see test consumers. The source locations below the map show the lines behind each relationship.
+Open **Types** and select **Symbol**. The two columns on the left show that `parse` and `_plan` construct `Unit`, which constructs `Symbol`. Select **Unit** to center it and see its references on the right. Hover or focus a card to highlight the path. Open **Second-level source locations** below the map to see where the links come from.
 
-![The Types view shows three functions constructing Unit, which constructs Symbol. The selected class diff appears below the map.](docs/images/types.png)
+![The Types map shows parse and _plan constructing Unit, which constructs Symbol. The selected class diff is below the map.](docs/images/types.png)
 
-The tab appears when a supported type declaration changes. Choose **Before** for deleted types. Each map includes the direct neighbors of changed declarations. An unchanged neighbor shows only its connections to changed types. [See supported relationships and limits](docs/analysis.md#type-relationships).
+The map follows up to two levels in each direction from a changed type. Use **+ more** to show additional branches, **Include tests** for test consumers, and **Before** for deleted types. Unchanged types show the part of the graph retained for this comparison. [See supported relationships and limits](docs/analysis.md#type-relationships).
 
 ### Which calls cross a module boundary?
 

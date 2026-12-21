@@ -137,3 +137,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 @media(max-width:900px){#project{display:none}#workspace,#typesPane,#modulePane{grid-template-columns:224px minmax(0,1fr)}#top .views button{padding:0 7px}#intro{padding:14px 17px}.pathSelect{flex-basis:100%}.flow{gap:12px}.currentCard .currentOwner{margin:6px 0}.currentFoot{margin-top:9px}.storyTop .spacer{flex:auto}}
 @media(max-width:680px){#top{height:50px;gap:6px;padding:0 9px}.brand{font-size:0;gap:0}#top .views{flex:1;gap:2px}#top .views button{flex:1;justify-content:center;padding:0 3px;font-size:11px}#typeCount,#diffCount,#top .views svg,#top #openDiff svg,#top .spacer{display:none}#top #openDiff{padding:5px;font-size:11px}#intro{padding:12px 14px}#prTitle{font-size:16px}#metrics{font-size:11px}#focusPane,#typeDetail{padding:12px 14px 26px}.flow{padding:12px}.storyTop{gap:5px}#typesPane{display:block}#typesRail{padding:8px 14px;border-bottom:1px solid var(--border)}#typeList{display:flex;overflow-x:auto}#typeList h3{display:none}#walk .typeRow{width:auto;flex:none}.typeRow strong{font-size:12px}.inlineCode{font-size:11px}.reviewProgress progress{width:56px}.siteActions a{margin-left:0}}
 .inlineLine.declarationContext{background:#f4f7fa;border-bottom:1px dashed #ccd7e1}
+
+.typeViewport{overflow-x:auto;scrollbar-width:thin}
+.typeFlow.twoLevels{grid-template-columns:repeat(var(--left),minmax(0,1fr)) minmax(0,1.12fr) repeat(var(--right),minmax(0,1fr));gap:clamp(23px,2.1vw,44px);padding:18px 14px;min-width:var(--min-width)}
+.typeFlow.twoLevels .colTitle{font-size:11.5px;line-height:1.4}
+.typeFlow.twoLevels .currentCard{padding:14px 12px}
+.typeFlow.twoLevels .currentCard strong{font-size:16px}
+.typeFlow.twoLevels .currentFoot{font-size:10px;display:block}
+#walk .typeFlow.twoLevels .linkCard{padding:9px;gap:4px}
+.typeFlow.twoLevels .linkCopy strong{font-size:12.5px}
+.typeFlow .secondLevel .linkCopy small,.typeFlow .secondLevel .colTitle{color:#697c90}
+#walk .typeFlow .secondLevel .linkCard{border-style:dashed;background:#ffffffd9}
+#walk .typeFlow .secondLevel .linkCard:hover{background:#edf5ff}
+.typeFlow .linkCopy .viaType{display:none}
+.indirectSites summary{padding:12px 6px;font-size:13px;font-weight:600;cursor:pointer;color:var(--accent)}
+@media(max-width:840px){
+ .typeFlow.twoLevels{min-width:0;gap:14px;padding:12px}
+ .typeFlow .incoming:not(.secondLevel){order:0}
+ .typeFlow .incoming.secondLevel{order:1}
+ .typeFlow .outgoing{order:2}
+ .typeFlow .linkCopy .viaType{display:block;margin-top:3px;white-space:normal}
+}

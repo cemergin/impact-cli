@@ -128,6 +128,86 @@ class Navigation(unittest.TestCase):
         self.assertNotIn("x.ts#I", d["after"]["nodes"])
         self.assertFalse(comparison(files, files)["type_graph"]["changes"])
 
+    def test_types_follow_two_directed_steps_per_revision(self):
+        source = """class Far: pass
+class Leaf: other: Far
+class Old: leaf: Leaf
+class New: leaf: Leaf
+class Focus: dep: Old
+class User: value: Focus
+class Client: user: User
+class Third: client: Client
+class Sibling: shared: Old
+"""
+        old = {"tree.py": source}
+        new = {"tree.py": source.replace("dep: Old", "dep: New")}
+        graph = comparison(old, new)["type_graph"]
+        self.assertEqual(graph["changes"], {"tree.py#Focus": "edited"})
+        for side, dependency in (("before", "Old"), ("after", "New")):
+            chain = ["Client", "User", "Focus", dependency, "Leaf"]
+            self.assertEqual(
+                set(graph[side]["nodes"]), {"tree.py#" + name for name in chain}
+            )
+            self.assertEqual(
+                {(a, b) for a, b, _, _ in graph[side]["edges"]},
+                {("tree.py#" + a, "tree.py#" + b) for a, b in zip(chain, chain[1:])},
+            )
+        self.assertEqual(graph, comparison(old, new, True)["type_graph"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run board logic")
+    def test_outer_cards_preserve_shared_paths_and_skip_cycles_and_hidden_branches(
+        self,
+    ):
+        files = {
+            "tree.py": """class Root:
+    a: A
+    b: B
+    c: C
+    d: D
+    e: E
+class A:
+    root: Root
+    x: Shared
+    b: B
+class B: x: Shared
+class C: pass
+class D: pass
+class E: y: Extra
+class Shared: pass
+class Extra: pass
+""",
+            "tests/test_types.py": "from tree import A\nclass Trial: a: A",
+        }
+        graph = comparison({}, files)["type_graph"]
+        script = (Path(__file__).parents[1] / "src/impact_cli/types.js").read_text()
+        setup = """
+const assert=require('node:assert/strict'), ResizeObserver=class{};
+const keyOrder=(a,b)=>a.localeCompare(b);
+"""
+        harness = """
+typeKey='tree.py#Root';
+let branch=typeLevels(false);
+assert.equal(branch.direct.length,5);
+assert.deepEqual(branch.indirect.map(e=>e.id),['tree.py#Shared']);
+assert.deepEqual([...branch.indirect[0].via.keys()],['tree.py#A','tree.py#B']);
+expandedTypes.add('outgoing');
+assert.deepEqual(typeLevels(false).indirect.map(e=>e.id),['tree.py#Shared','tree.py#Extra']);
+assert.equal(typeLevels(true).indirect.length,0);
+includeTestTypes=true;
+assert.deepEqual(typeLevels(true).indirect.map(e=>e.id),['tests/test_types.py#Trial']);
+"""
+        subprocess.run(
+            ["node", "-"],
+            input="const report="
+            + json.dumps({"type_graph": graph})
+            + ";\n"
+            + setup
+            + script
+            + harness,
+            check=True,
+            text=True,
+        )
+
     def test_python_type_only_edit_aliases_and_removal(self):
         old = {
             "a.py": "from dataclasses import dataclass\n@dataclass\nclass Item: x:int\n",

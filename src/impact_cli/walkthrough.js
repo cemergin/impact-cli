@@ -201,6 +201,7 @@ function selectFile(path){
   if(focusFile!==path)remember();
   focusKey=null;focusFile=path;expanded.clear();filterChanges();collapseRail();renderStory();
 }
+const typeParents=new WeakMap();
 function drawConnections(){
   if(!$('modulePane').hidden)return;
   const root=$('typesPane').hidden?$('story'):$('typeDetail');
@@ -208,15 +209,21 @@ function drawConnections(){
   if(!svg||!diagram||$('walk').hidden)return;
   svg.replaceChildren();
   if(getComputedStyle(diagram).display!=='grid')return;
-  const box=diagram.getBoundingClientRect(),mid=diagram.querySelector('.currentCard').getBoundingClientRect();
+  const box=diagram.getBoundingClientRect(),center=diagram.querySelector('.currentCard');
+  const selected=diagram.querySelector('.twoLevels .linkCard:is(:hover,:focus-visible)');
+  const via=typeParents.get(selected)||[];
   for(const el of diagram.querySelectorAll('.linkCard')){
-    const left=el.dataset.dir==='incoming',b=el.getBoundingClientRect();
+    for(const parent of typeParents.get(el)||[center])drawLink(el,parent);
+  }
+  function drawLink(el,parent){
+    const mid=parent.getBoundingClientRect(),left=el.dataset.dir==='incoming',b=el.getBoundingClientRect();
     const x1=(left?b.right:mid.right)-box.left,x2=(left?mid.left:b.left)-box.left;
     const y1=(left?b:mid).top-box.top+(left?b:mid).height/2;
     const y2=(left?mid:b).top-box.top+(left?mid:b).height/2;
     const m=(x1+x2)/2;
-    const stroke=({gained:'#229568',lost:'#d87a82',kept:'#8294a8',unknown:'#b18955'})[el.dataset.kind];
-    svgEl(svg,'path',{d:'M'+x1+' '+y1+' C'+m+' '+y1+' '+m+' '+y2+' '+(x2-5)+' '+y2,fill:'none',stroke,'stroke-width':1.6,'stroke-dasharray':['lost','unknown'].includes(el.dataset.kind)?'4 4':'none'});
+    const traced=selected===el||selected===parent||via.includes(el);
+    const stroke=traced?'#e96127':({gained:'#229568',lost:'#d87a82',kept:'#8294a8',unknown:'#b18955'})[el.dataset.kind];
+    svgEl(svg,'path',{d:'M'+x1+' '+y1+' C'+m+' '+y1+' '+m+' '+y2+' '+(x2-5)+' '+y2,fill:'none',stroke,'stroke-width':traced?2.5:1.6,'stroke-dasharray':['lost','unknown'].includes(el.dataset.kind)?'4 4':'none'});
     svgEl(svg,'path',{d:'M'+(x2-7)+' '+(y2-3.5)+' l6 3.5 -6 3.5Z',fill:stroke});
   }
 }

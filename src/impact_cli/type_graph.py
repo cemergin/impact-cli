@@ -218,11 +218,7 @@ class Types:
             return self.packages.get(".".join(filter(None, [u.package, target])), ())
         return ()
 
-    def slice(self, changed):
-        nodes = {k for k in changed if k in self.nodes}
-        if not nodes:
-            return dict(nodes={}, edges=[])
-        edges = set()
+    def relationships(self):
         for path, u in sorted(self.index.units.items()):
             for owner, target, kind, line in u.type_uses:
                 key = path + "#" + owner
@@ -234,7 +230,7 @@ class Types:
                 if len(choices) != 1:
                     continue
                 dest = next(iter(choices))
-                if dest == key or (key not in changed and dest not in changed):
+                if dest == key:
                     continue
                 if key not in self.nodes:
                     key = "usage:" + key
@@ -256,8 +252,20 @@ class Types:
                     and self.nodes[key]["kind"] != "interface"
                 ):
                     kind = "implements"
-                nodes.update((key, dest))
-                edges.add((key, dest, kind, line))
+                yield key, dest, kind, line
+
+    def slice(self, changed):
+        seeds = self.nodes.keys() & changed.keys()
+        if not seeds:
+            return dict(nodes={}, edges=[])
+
+        # Keep two directed hops in either direction. A co-consumer of a
+        # dependency is not an upstream user of the changed declaration.
+        links = list(self.relationships())
+        upstream = seeds | {a for a, b, _, _ in links if b in seeds}
+        downstream = seeds | {b for a, b, _, _ in links if a in seeds}
+        edges = {edge for edge in links if edge[0] in downstream or edge[1] in upstream}
+        nodes = seeds | {key for edge in edges for key in edge[:2]}
         return dict(
             nodes={
                 k: {f: v for f, v in self.nodes[k].items() if f != "digest"}
