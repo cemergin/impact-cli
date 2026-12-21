@@ -1,4 +1,6 @@
 import ast
+import re
+from .type_graph import python_types
 from .model import route
 
 
@@ -48,6 +50,8 @@ def bind(unit, stmt, owner="", fn=None):
 
 def parse_python(unit, data):
     tree = ast.parse(data)
+    lines = data.split(b"\n")
+    python_types(unit, tree)
     unit.package = (
         unit.path.removeprefix("src/")
         .removesuffix(".py")
@@ -87,6 +91,14 @@ def parse_python(unit, data):
                 continue
             start = min([n.lineno] + [d.lineno for d in n.decorator_list])
             f = unit.add(owner, n.name, start, n.end_lineno, ast.dump(n).encode())
+            decl = lines[n.lineno - 1]
+            if match := re.search(rb"\bdef\s+([^\s(\[]+)", decl[n.col_offset :]):
+                f.definition = (
+                    n.lineno,
+                    n.col_offset + match.start(1),
+                    n.col_offset + match.end(1),
+                    match[1].decode(),
+                )
             signature = (
                 type(n).__name__,
                 ast.dump(n.args),

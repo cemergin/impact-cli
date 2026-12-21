@@ -7,6 +7,7 @@ import tree_sitter_javascript
 import tree_sitter_kotlin
 import tree_sitter_typescript
 from .model import Unit, route
+from .type_graph import tree_types
 from .python_lang import parse_python
 
 
@@ -29,16 +30,29 @@ def grammar(lang):
             "parameter",
             "property_declaration",
             "object_declaration",
+            "type_alias",
+            "user_type",
+            "navigation_expression",
         ]
     else:
         queries += [
             "import_statement",
+            "class_heritage",
+            "new_expression",
             "method_definition",
             "variable_declarator",
             "function_expression",
             "arrow_function",
             "export_statement",
             "assignment_expression",
+        ]
+    if lang in ("typescript", "tsx"):
+        queries += [
+            "type_identifier",
+            "interface_declaration",
+            "abstract_class_declaration",
+            "type_alias_declaration",
+            "enum_declaration",
         ]
     return Parser(language), Query(
         language, " ".join("(" + q + ") @" + q for q in queries)
@@ -449,6 +463,15 @@ def parse_tree(unit, data, queue):
         fn = unit.add(
             owner, name, at(n), n.end_point[0] + 1, mods.encode() + n.text, sig
         )
+        ident = field(n, "name")
+        if n.type in ("arrow_function", "function_expression"):
+            p = n.parent
+            ident = field(p, "name") or field(p, "key") or field(p, "property")
+            if p.type == "assignment_expression":
+                left = field(p, "left")
+                ident = (field(left, "property") or left) if left else None
+        if ident and text(ident) == name:
+            fn.definition = (at(ident), ident.start_point[1], ident.end_point[1], name)
         fingerprint(fn, n, data)
         funcs[n.id] = fn
         if mods:
@@ -464,6 +487,7 @@ def parse_tree(unit, data, queue):
             ):
                 unit.default = name
             js_parameters(unit, fn, n)
+    tree_types(unit, caps, funcs, data)
     if kt:
         kotlin_bindings(unit, caps, classes, funcs)
     else:

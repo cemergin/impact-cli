@@ -12,7 +12,13 @@ from .model import Unit, Symbol
 def parser_id():
     root = Path(__file__).parent
     digest = hashlib.sha256(str(sys.version_info[:2]).encode())
-    for path in ("model.py", "syntax.py", "python_lang.py", "store.py"):
+    for path in (
+        "model.py",
+        "syntax.py",
+        "type_graph.py",
+        "python_lang.py",
+        "store.py",
+    ):
         digest.update((root / path).read_bytes())
     for package in (
         "tree-sitter",

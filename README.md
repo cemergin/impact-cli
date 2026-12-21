@@ -2,7 +2,7 @@
 
 **See which routes, jobs, and services can reach the code you changed.**
 
-Impact compares two Git snapshots and builds an offline review board for **TypeScript, JavaScript, Kotlin, and Python**. Follow a method through its callers, inspect calls across modules, and jump straight to the diff. Local analysis requires no app build or AI service.
+Impact compares two Git snapshots and builds an offline review board for **TypeScript, JavaScript, Kotlin, and Python**. Trace a method to its callers, see which classes use a changed type, and jump straight to the diff. Local analysis requires no app build or AI service.
 
 [![CLI checks](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cemergin/impact-cli/actions/workflows/ci.yml)
 
@@ -63,6 +63,20 @@ impact analyze --base fded6c8 --head db2fc39 --open
 In **Review**, filter by `cli.py` and select **run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
 
 Check **Files** for edits outside recognized methods, including migrations and configuration. Open **Review notes** to see where the analysis was incomplete.
+
+### Where is this method called?
+
+Click the method name on the center card or its dotted underline in a diff. In **References**, filter by caller or file, then select a row to see the highlighted call site. Switch between **Before** and **After** to find a removed call. **Review caller** follows a caller in the graph. **Open in diff** jumps to a call inside a hunk. Click an underlined call to go back to its changed definition.
+
+The list includes resolved calls in unchanged files and tests, even outside the displayed graph depth. Multiple calls from the same method on one line can share a row. A missing caller may be dynamic or external.
+
+### Which types depend on this change?
+
+Open **Types** on the same comparison and select **Unit**. Three functions construct it. Follow the arrow on the right to see how it constructs **Symbol**. Turn on **Include tests** to see test consumers. The source locations below the map show the lines behind each relationship.
+
+![The Types view shows three functions constructing Unit, which constructs Symbol. The selected class diff appears below the map.](docs/images/types.png)
+
+The tab appears when a supported type declaration changes. Choose **Before** for deleted types. Each map includes the direct neighbors of changed declarations. An unchanged neighbor shows only its connections to changed types. [See supported relationships and limits](docs/analysis.md#type-relationships).
 
 ### Which calls cross a module boundary?
 
@@ -138,7 +152,7 @@ To add scores to a local board, download and extract **impact-review** from the 
 
 Impact saves reports under `$(git rev-parse --absolute-git-dir)/impact`. Local edits use `working/`, commit comparisons use the short head SHA, and PRs use `pr-123/`. Choose a different directory with `--out`.
 
-**Keep the board private when reviewing private code.** It embeds source diffs and intervening lines. Keep the PNG files beside it for offline downloads.
+**Keep the board private when reviewing private code.** It embeds diffs, intervening lines, and short source excerpts from callers, including unchanged files. These previews stay out of the JSON and shared Markdown. Keep the PNG files beside it for offline downloads.
 
 | File | Contents |
 | --- | --- |

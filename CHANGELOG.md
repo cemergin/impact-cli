@@ -26,6 +26,9 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
+- Follow a method definition to a searchable list of callers from either revision and preview the exact source line, including calls in unchanged files.
+- Explore changed classes, interfaces and data structures in the new Types view. Follow incoming and outgoing relationships to their source locations, changed methods and diffs.
+
 - Attach revision-matched quality drift, CRAP1 and mutation evidence to the board and PR report. Run an advisory comparison and update a single score comment on Impact pull requests.
 
 - Inspect module links, call sites, static test calls, key changes and folder totals. Navigate file diffs with the keyboard and keep the call map camera on resize.
