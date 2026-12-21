@@ -165,7 +165,7 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <button id="wrap" class="on">Wrap</button><button id="prevHunk" aria-label="Previous hunk">↑</button><small id="hunkCount"></small><button id="nextHunk" aria-label="Next hunk">↓</button><button id="closeDiff">Close ✕</button></div>
 <div class="diffBody"><nav id="fileList" aria-label="Changed source files"></nav><section class="diffRight"><select id="filePicker" aria-label="Source file"></select>
 <div class="diffPath"><div><div id="filename"></div><small id="diffTarget"></small></div><div id="diffReview"></div></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
-<dialog id="refDialog" aria-labelledby="refTitle"><header><h2 id="refTitle">References</h2><span class="spacer"></span><button id="closeRefs" aria-label="Close references">✕</button></header><div id="refContent"></div></dialog>
+<div id="refPopover" role="dialog" aria-label="Method references" hidden></div>
 <dialog id="manualPrompt" aria-label="Copy AI prompt"><p>Press ⌘C / Ctrl+C to copy</p><textarea readonly aria-label="Markdown prompt"></textarea><form method="dialog"><button>Close</button></form></dialog>
 <script>
 const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
@@ -328,7 +328,7 @@ canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
 window.onresize=()=>{if($('walk').hidden){updateLevels();updateMini()}else drawConnections()};
 window.onkeydown=e=>{
- if($('manualPrompt').open||$('refDialog').open)return;
+ if($('manualPrompt').open||!refPopover.hidden)return;
  if(dialog.open){diffKey(e);return}
  if(!$('typesPane').hidden){if(e.key==='Escape')setWalk(true);return}
  if(!$('walk').hidden){

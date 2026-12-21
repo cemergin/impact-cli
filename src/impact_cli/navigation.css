@@ -88,22 +88,28 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #walk .definition:hover,#code .definition:hover{background:#f9e2ce;color:#8f431f}
 #walk .evidenceTabs button[aria-pressed=true]{border-color:var(--signal);color:var(--ink)}
 .evidenceTabs [aria-pressed=true] span{background:#e6eef5;color:#324b63}
-#refDialog{padding:0;border:1px solid #ced8df;width:min(650px,94vw);max-height:80vh;overflow:auto;box-shadow:0 15px 60px #0b233133;border-radius:10px;color:var(--ink)}
-#refDialog::backdrop{background:#0a1d3270}
-#refDialog header{padding:16px 20px;position:sticky;top:0;background:white;border-bottom:1px solid var(--border)}
-#refDialog header h2{overflow-wrap:anywhere;flex:1;margin:0}
-#refDialog header .spacer{display:none}
-#refContent{padding:16px 20px 20px}
-.refBar,.refRow,.siteActions,.siteItem,.typeMethods{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.refBar,.refRow{justify-content:space-between}
-.refBar input{width:min(100%,240px)}
-#refDialog .segment button[aria-pressed=true]{color:#173a57;background:white}
-.refList{margin-top:13px}
-.refRow{border:0;display:flex;width:100%;padding:12px 8px;border-top:1px solid var(--border);border-radius:0;text-align:left;overflow-wrap:anywhere}
-.refRow strong{font-size:13px}
-.refRow small{color:#4b647c}
-#refContent h3{font:650 16px var(--ui);text-transform:none;color:var(--ink);letter-spacing:-.3px;overflow-wrap:anywhere;margin:12px 0 3px}
-.siteBack{padding:0;border:0;color:#1d598c}
+#refPopover{position:fixed;z-index:200;display:flex;flex-direction:column;margin:0;padding:4px;border:1px solid #cad5e0;width:min(392px,calc(100vw - 16px));background:#fff;box-shadow:0 10px 34px #122d4930,0 2px 5px #1626370d;border-radius:10px;color:var(--ink);font:500 13px/1.4 var(--ui);overflow:hidden}
+#refPopover[hidden]{display:none}
+#refPopover .refBar,.refRow,.siteActions,.siteItem,.typeMethods{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#refPopover .refBar{border-bottom:1px solid var(--border);padding:5px 6px 8px;gap:5px}
+.refBar strong{margin-right:auto;padding-left:4px;font-size:12px}
+#refPopover .segment{border-radius:6px;padding:2px}
+#refPopover .segment button,.refClose{border:0;font:600 11px var(--ui);color:#4e6377;padding:4px 7px}
+#refPopover .segment button[aria-pressed=true]{color:#173a57;background:white;box-shadow:0 1px 3px #18304815;border-radius:4px}
+#refPopover input{margin:6px;padding:6px 8px;font-size:12px}
+.refList{overflow:auto;min-height:0;overscroll-behavior:contain}
+.refList .note{padding:4px 10px}
+.refRow{flex-wrap:nowrap;width:100%;border:0;border-radius:5px;text-align:left;padding:8px 10px;gap:7px}
+.refRow:hover,.refRow:focus{background:#edf4fb;outline-offset:-2px}
+.refRow>span:first-child{min-width:0;flex:1}
+.refRow strong,.refRow small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.refRow strong{font:600 12.5px/1.55 var(--ui);color:#14344e}
+.refRow small,.refSource,.refChange{font:500 11px/1.5 var(--ui);color:#556d81}
+.refChange{color:#16598c;background:#e6f1fb;border-radius:4px;padding:2px 5px}
+.methodJump[aria-expanded=true]{background:#ffe2c9}
+.callerSource{font-size:13px;margin:12px 0 18px;outline:none}
+.callerSource .siteActions{margin-bottom:3px}
+.callerSource .siteCode{margin-top:8px}
 .sitePath{font:11px/1.6 var(--code);overflow-wrap:anywhere;color:#576a7a}
 .siteCode{border:1px solid var(--border);margin:15px 0 16px;border-radius:6px;overflow:hidden;background:#f7fafc;padding:7px 0;font:12px/1.8 var(--code)}
 .siteCode>div{display:grid;grid-template-columns:48px 1fr;padding-right:8px}

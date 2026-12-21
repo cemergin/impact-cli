@@ -176,7 +176,7 @@ function put(p,t,text){
   if(t==='button')buttons.push(b);
   return b;
 }
-function showReferences(...args){picked.push(args)}
+function bindReferences(button,...args){button.onclick=()=>picked.push(args)}
 const keyOrder=(a,b)=>a.localeCompare(b);
 """
         harness = """

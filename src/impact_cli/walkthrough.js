@@ -260,7 +260,7 @@ function focusCard(flow,key,n){
   const revision=newSide.references?.[key]?'after':'before';
   if(report[revision].references?.[key]){
     action.title='Show references to '+name;
-    action.onclick=()=>showReferences(key,revision);
+    bindReferences(action,key,revision);
   }else action.disabled=true;
   const foot=put(card,'div','','currentFoot');
   put(foot,'span','L'+n.line+'–'+n.last);
@@ -299,7 +299,7 @@ function renderStory(){
   row.querySelector('h2').title=n.path;
   if(n.risk!=null&&!n.test)put(row,'span','Risk '+n.risk+'/100','riskTag');
   const refs=(newSide.references?.[focusKey]||oldSide.references?.[focusKey]);
-  if(refs)put(row,'button',plural(refs.length,'reference'),'refAction').onclick=()=>showReferences(focusKey,newSide.references?.[focusKey]?'after':'before');
+  if(refs)bindReferences(put(row,'button',plural(refs.length,'reference'),'refAction'),focusKey,newSide.references?.[focusKey]?'after':'before');
   const links=[...ins,...outs];
   for(const [kind,label] of [['gained','added'],['lost','removed']]){
     const count=links.filter(l=>l.kind===kind).length;

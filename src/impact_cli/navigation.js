@@ -1,6 +1,5 @@
 // Source excerpts stay inside this HTML. The report contains locations only.
 const sitePreviews=/*SITE_PREVIEWS*/;
-const refsDialog=$('refDialog');
 // Keep a declaration accessible when the hunk starts inside a long method.
 function previewDeclaration(preview,path,key,rows){
   const after=report.after.references?.[key]!==undefined;
@@ -17,12 +16,43 @@ function previewDeclaration(preview,path,key,rows){
   row.title='Declaration in '+revision+' revision';
   if(line+1<first)row.querySelector('.source').append('  …');
 }
+// A popover belongs to the invoking surface, including the modal diff viewer.
+const refPopover=$('refPopover');
+let refAnchor=null;
+function bindReferences(button,key,revision){
+  button.setAttribute('aria-haspopup','dialog');
+  button.setAttribute('aria-controls','refPopover');
+  button.setAttribute('aria-expanded','false');
+  button.onclick=()=>{
+    if(refAnchor===button){closeReferences();return}
+    closeReferences();
+    refAnchor=button;button.setAttribute('aria-expanded','true');
+    (dialog.open?dialog:document.body).append(refPopover);
+    showReferences(key,revision);
+  };
+}
+function closeReferences(restore=false){
+  if(!refAnchor)return;
+  const anchor=refAnchor;refAnchor=null;
+  anchor.setAttribute('aria-expanded','false');
+  refPopover.hidden=true;
+  if(restore)anchor.focus({preventScroll:true});
+}
+function placeReferences(){
+  if(!refAnchor)return;
+  const r=refAnchor.getBoundingClientRect(),box=refPopover;
+  const below=innerHeight-r.bottom-16,above=r.top-16;
+  box.style.maxHeight=Math.min(370,Math.max(below,above))+'px';
+  box.style.left=Math.max(8,Math.min(r.left,innerWidth-box.offsetWidth-8))+'px';
+  box.style.top=(box.offsetHeight>below&&above>below?r.top-box.offsetHeight-7:r.bottom+7)+'px';
+}
 function showReferences(key,revision){
-  const content=$('refContent');
-  content.replaceChildren();
-  const sites=report[revision].references?.[key]||[];
-  $('refTitle').textContent='References to '+methodParts(key)[1];
-  const bar=put(content,'div','','refBar');
+  const panel=refPopover;
+  panel.replaceChildren();
+  const sites=[...(report[revision].references?.[key]||[])];
+  sites.sort((a,b)=>Number(!!report.changes[b.caller])-Number(!!report.changes[a.caller])||Number(a.test)-Number(b.test));
+  const bar=put(panel,'div','','refBar');
+  put(bar,'strong','References');
   const sides=put(bar,'div','','segment');
   for(const side of ['before','after']){
     const refs=report[side].references?.[key];
@@ -31,61 +61,84 @@ function showReferences(key,revision){
     button.setAttribute('aria-pressed',String(revision===side));
     button.onclick=()=>showReferences(key,side);
   }
-  const search=put(bar,'input','');
-  search.type='search';search.placeholder='Filter callers…';search.setAttribute('aria-label','Filter callers');
-  const list=put(content,'div','','refList');
+  const close=put(bar,'button','✕','refClose');
+  close.setAttribute('aria-label','Close references');
+  close.onclick=()=>closeReferences(true);
+  const search=sites.length>5?put(panel,'input',''):null;
+  const list=put(panel,'div','','refList');
   function filter(){
     list.replaceChildren();
-    const query=search.value.toLowerCase().trim();
+    const query=search?.value.toLowerCase().trim()||'';
     for(const site of sites){
-      if(!(site.label+' '+site.path).toLowerCase().includes(query))continue;
+      if(!(site.label+' '+site.path+' '+site.line).toLowerCase().includes(query))continue;
       const row=put(list,'button','','refRow');
-      put(row,'strong',site.label);
-      put(row,'small',filename(site.path)+' · L'+site.line+(site.test?' · Test':'')+'  →');
-      row.title=site.path;
-      row.onclick=()=>showSite(key,revision,site);
+      const text=put(row,'span','');
+      const owner=site.label.lastIndexOf('.');
+      put(text,'strong',site.label.slice(owner+1));
+      put(text,'small',filename(site.path)+' · L'+site.line+(site.test?' · Test':''));
+      const changed=report.changes[site.caller];
+      put(row,'span',changed?(changeName[changed]||changed):'Source',changed?'refChange':'refSource');
+      put(row,'span','›','chev');
+      row.title=site.label+' · '+site.path+' · L'+site.line;
+      row.onclick=()=>openCaller(key,revision,site);
     }
-    if(!list.children.length)put(list,'p',sites.length?'No matching callers.':'No direct callers resolved in this revision. Dynamic or external calls may be missing.','note');
+    if(!list.children.length)put(list,'p',sites.length?'No matching callers.':'No direct callers resolved in this revision.','note');
+    placeReferences();
   }
-  search.oninput=filter;filter();
-  if(!refsDialog.open)refsDialog.showModal();
-  if(sites.length>7)search.focus();
+  if(search){
+    search.type='search';search.placeholder='Filter callers…';search.setAttribute('aria-label','Filter callers');
+    search.oninput=filter;
+  }
+  panel.hidden=false;filter();
+  (search||list.querySelector('button')||close).focus({preventScroll:true});
 }
-function showSite(key,revision,site){
-  const content=$('refContent');
-  content.replaceChildren();
-  const back=put(content,'button','← All references','siteBack');
-  back.onclick=()=>showReferences(key,revision);back.focus();
-  put(content,'h3',site.label);
-  put(content,'div',site.path+' · L'+site.line+' · '+revision,'sitePath');
+function openCaller(key,revision,site){
+  closeReferences();
+  const patch=patches.get(site.path);
+  if(patch?.hunks?.length){
+    const field=revision==='after'?'next':'old';
+    const visible=patch.hunks.some(h=>{
+      for(const row of patchRows(h))if(row[field]===site.line)return true;
+      return false;
+    });
+    if(visible||report.changes[site.caller]){
+      showPatch(site.path,site.caller);
+      if(visible)revealLine(revision,site.line);
+      return;
+    }
+  }
+  // An unchanged caller may be outside every hunk or beyond the graph depth.
+  if(dialog.open)dialog.close();
+  setWalk(true);
+  if(reviewNode(site.caller))choose(site.caller);
+  const pane=$('evidence');
+  pane.querySelector('.callerSource')?.remove();
+  const section=put(pane,'section','','callerSource');
+  pane.prepend(section);
+  const bar=put(section,'div','','siteActions');
+  put(bar,'strong',site.label+' · L'+site.line);
+  if(reviewNode(key))put(bar,'button','Back to '+methodParts(key)[1],'textAction').onclick=()=>{
+    if(historyStack.at(-1)?.focusKey===key)goBack();else choose(key);
+  };
+  const sha=revision==='after'?report.head:report.base;
+  if(report.project&&/^[a-f0-9]{40,64}$/.test(sha)){
+    const a=put(bar,'a','View on GitHub ↗');
+    a.href='https://github.com/'+report.project+'/blob/'+sha+'/'+site.path.split('/').map(encodeURIComponent).join('/')+'#L'+site.line;
+    a.target='_blank';a.rel='noopener noreferrer';
+  }
+  put(section,'div',site.path+' · '+revision,'sitePath');
   const snippet=sitePreviews[revision]?.[site.path]?.[site.line];
   if(snippet){
     const [first,lines]=snippet;
-    const code=put(content,'div','','siteCode');
+    const code=put(section,'div','','siteCode');
     lines.forEach((value,i)=>{
       const row=put(code,'div','',first+i===site.line?'targetLine':'');
       put(row,'span',String(first+i),'gutter');
       put(row,'code',value);
     });
-  }else put(content,'p','Source outside the preview budget. Use the file and line above.','note');
-  const actions=put(content,'div','','siteActions');
-  if(reviewNode(site.caller)){
-    put(actions,'button','Review caller →','primary').onclick=()=>{
-      refsDialog.close();if(dialog.open)dialog.close();setWalk(true);choose(site.caller);
-    };
-  }
-  if(patches.get(site.path)?.hunks?.some(h=>[...patchRows(h)].some(row=>row[revision==='after'?'next':'old']===site.line))){
-    put(actions,'button','Open in diff').onclick=()=>{
-      refsDialog.close();showPatch(site.path,site.caller);
-      revealLine(revision,site.line);
-    };
-  }
-  const sha=revision==='after'?report.head:report.base;
-  if(report.project&&/^[a-f0-9]{40,64}$/.test(sha)){
-    const a=put(actions,'a','View on GitHub ↗');
-    a.href='https://github.com/'+report.project+'/blob/'+sha+'/'+site.path.split('/').map(encodeURIComponent).join('/')+'#L'+site.line;
-    a.target='_blank';a.rel='noopener noreferrer';
-  }
+  }else put(section,'p','Source outside the preview budget. Use the file and line above.','note');
+  section.tabIndex=-1;section.focus({preventScroll:true});
+  section.scrollIntoView({block:'nearest'});
 }
 function revealLine(revision,number){
   const line=$('code').querySelector('[data-'+revision+'="'+number+'"]');
@@ -150,7 +203,28 @@ function unresolvedColumn(col,gaps){
   }
 }
 function initNavigation(){
-  $('closeRefs').onclick=()=>refsDialog.close();
-  refsDialog.onclick=e=>{if(e.target===refsDialog)refsDialog.close()};
+  document.addEventListener('pointerdown',e=>{
+    if(refAnchor&&!refPopover.contains(e.target)&&!refAnchor.contains(e.target))closeReferences();
+  },true);
+  document.addEventListener('focusin',e=>{
+    if(refAnchor&&!refPopover.contains(e.target)&&!refAnchor.contains(e.target))closeReferences();
+  });
+  document.addEventListener('scroll',e=>{
+    if(refAnchor&&!refPopover.contains(e.target))closeReferences();
+  },true);
+  window.addEventListener('resize',()=>closeReferences());
+  dialog.addEventListener('close',()=>closeReferences());
+  refPopover.onkeydown=e=>{
+    if(e.key==='Escape'){
+      e.preventDefault();e.stopPropagation();closeReferences(true);return;
+    }
+    const rows=[...refPopover.querySelectorAll('.refRow')];
+    if(!rows.length)return;
+    if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();rows[0].click();return}
+    if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+    e.preventDefault();
+    const index=rows.indexOf(document.activeElement);
+    rows[e.key==='ArrowDown'?(index+1)%rows.length:index<=0?rows.length-1:index-1].focus();
+  };
   initTypes();
 }

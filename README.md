@@ -66,7 +66,11 @@ Check **Files** for edits outside recognized methods, including migrations and c
 
 ### Where is this method called?
 
-Click the method name on the center card or its dotted underline in a diff. In **References**, filter by caller or file, then select a row to see the highlighted call site. Switch between **Before** and **After** to find a removed call. **Review caller** follows a caller in the graph. **Open in diff** jumps to a call inside a hunk. Click an underlined call to go back to its changed definition.
+Click a method name on the center card or its dotted underline in a diff. A small list opens beside the name. Click a caller to jump to its change. If the caller is unchanged, Impact shows its source line in Review. Switch between **Before** and **After** to find removed calls. For longer lists, filter by caller, file or line. Use ↑ / ↓ and Enter to jump, or Esc to dismiss the list.
+
+Try **compare** in `graph.py` and filter the popover by `cli.py`. Choose one of the two calls in `analyze` to jump directly to that line.
+
+![An anchored list beside compare shows the two calls in analyze and calls in tests.](docs/images/callers.png)
 
 The list includes resolved calls in unchanged files and tests, even outside the displayed graph depth. Multiple calls from the same method on one line can share a row. A missing caller may be dynamic or external.
 

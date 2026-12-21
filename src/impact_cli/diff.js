@@ -85,7 +85,7 @@ function sourceText(parent,path,old,next,value){
       b.classList.add('definition');
       b.title='Show '+plural(count,'call site')+' for '+name;
       b.setAttribute('aria-label',b.title);
-      b.onclick=()=>showReferences(key,next===null?'before':'after');
+      bindReferences(b,key,next===null?'before':'after');
       continue;
     }
     b.title='Review '+revision.nodes[key].label+' · '+revision.nodes[key].path;
