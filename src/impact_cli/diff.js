@@ -246,6 +246,7 @@ function initDiff() {
   }
   $('filePicker').onchange=e=>showPatch(e.target.value);
   $('openDiff').onclick=()=>{
+    if(!$('classPane').hidden)return classBoard.diff();
     const node=$('walk').hidden?graph.nodes[selected]:reviewNode(focusKey);
     if (!$('typesPane').hidden && patches.has(activeType()?.path)) showPatch(activeType().path);
     else if (!$('walk').hidden && focusFile && patches.has(focusFile)) showPatch(focusFile);

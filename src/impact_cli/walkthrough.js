@@ -427,6 +427,7 @@ function evidenceTabs(node,reach){
   switchTab(detailTab);
 }
 function setWalk(on){
+  $('classPane').hidden=true;$('classTab').classList.remove('on');$('classTab').setAttribute('aria-pressed','false');
   $('typesPane').hidden=true;$('typesTab').classList.remove('on');$('typesTab').setAttribute('aria-pressed','false');
   $('modulePane').hidden=true;$('workspace').hidden=false;
   $('modulesTab').classList.remove('on');$('modulesTab').setAttribute('aria-pressed','false');

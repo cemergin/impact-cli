@@ -124,10 +124,32 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <header id="top">
 <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><g stroke="#ff7545" stroke-width="3.4" fill="none"><path d="M4 5v9c0 5 4 8 9 8h11M4 14h8c4 0 6-3 6-7V4"/><circle cx="4" cy="5" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="24" cy="22" r="2"/></g></svg>Impact</div>
 <div id="project"></div>
-<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="typesTab" hidden><svg viewBox="0 0 20 20"><path d="m10 2 8 4v8l-8 4-8-4V6zM2 6l8 4 8-4m-8 4v8"/></svg>Types<span id="typeCount"></span></button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
+<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="typesTab" hidden><svg viewBox="0 0 20 20"><path d="m10 2 8 4v8l-8 4-8-4V6zM2 6l8 4 8-4m-8 4v8"/></svg>Types<span id="typeCount"></span></button><button id="classTab" hidden><svg viewBox="0 0 20 20"><rect x="6" y="1" width="8" height="6" rx="1"/><rect x="1" y="13" width="7" height="6" rx="1"/><rect x="12" y="13" width="7" height="6" rx="1"/><path d="M10 7v3M4 13v-3h12v3"/></svg>Class map</button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
 <span class="spacer"></span><small id="refs"></small>
 <button id="openDiff"><svg viewBox="0 0 20 20"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Code diff <span id="diffCount"></span></button>
 </header>
+<section id="classPane" aria-label="Class diagram" hidden>
+  <div class="classTools">
+    <strong>Class diagram</strong>
+    <div id="classSides" class="segment"><button data-rev="0">Before</button><button data-rev="1">After</button></div>
+    <select id="classScope" aria-label="Diagram scope"><option value="changes">PR changes</option><option value="focus">Neighborhood</option><option value="entities">Entities</option><option value="all">All types</option></select>
+    <label><input type="checkbox" id="classTests"> Include tests</label>
+    <div id="classFinder"><input type="search" id="classSearch" aria-label="Search all types" autocomplete="off" placeholder="Find a class or interface…"><div id="classResults" hidden></div></div>
+    <button id="classPanel" aria-controls="classInfo" aria-expanded="true">Details</button>
+  </div>
+  <div class="classBody">
+    <div class="classMain">
+      <div id="classLegend" aria-label="Filter relationships"></div>
+      <div id="classStage">
+        <canvas id="classCanvas" tabindex="0" aria-label="Directed type relationships. Use search or the details list to select a type. Arrow keys pan, plus and minus zoom."></canvas>
+        <div id="classEmpty" hidden></div>
+        <div class="classZoom"><button id="classUp" hidden>← Up</button><button id="classGroup" hidden>Expand all</button><button id="classMinus" aria-label="Zoom out">−</button><button id="classScale" title="Actual size"></button><button id="classPlus" aria-label="Zoom in">+</button><button id="classFit">Fit</button><button id="classReset" title="Restore automatic layout">Reset layout</button></div>
+        <span id="classCount"></span>
+      </div>
+    </div>
+    <section id="classInfo" aria-label="Class details"></section>
+  </div>
+</section>
 <section id="walk" aria-label="Change review">
 <div id="intro"><div class="introRow"><h1 id="prTitle"></h1><div class="reviewProgress" role="status"></div></div><div id="metrics"></div></div>
 <section id="typesPane" aria-label="Type relationships" hidden>
@@ -167,6 +189,7 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <div class="diffPath"><div><div id="filename"></div><small id="diffTarget"></small></div><div id="diffReview"></div></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
 <div id="refPopover" role="dialog" aria-label="Method references" hidden></div>
 <dialog id="manualPrompt" aria-label="Copy AI prompt"><p>Press ⌘C / Ctrl+C to copy</p><textarea readonly aria-label="Markdown prompt"></textarea><form method="dialog"><button>Close</button></form></dialog>
+<script id="classData" type="application/json">/*CLASS_DATA*/</script>
 <script>
 const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
 const $=id=>document.getElementById(id),paper=$('paper'),canvas=$('viewport'),info=$('inspect');
@@ -184,6 +207,8 @@ const reviewIds=/*REVIEW_IDS*/;
 /*structure*/
 /*navigation*/
 /*types*/
+/*class_layout*/
+/*class_diagram*/
 function transform(){updateLevels();updateMini();paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
 function fitScale(){return Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h)}
 function fit(){zoom=fitScale();x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
@@ -326,10 +351,11 @@ canvas.onpointerdown=e=>{if(e.target.closest('button,g[data-id],#mini'))return;d
 canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];transform()}};
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
-window.onresize=()=>{if($('walk').hidden){updateLevels();updateMini()}else drawConnections()};
+window.onresize=()=>{if(!$('classPane').hidden)return;if($('walk').hidden){updateLevels();updateMini()}else drawConnections()};
 window.onkeydown=e=>{
  if($('manualPrompt').open||!refPopover.hidden)return;
  if(dialog.open){diffKey(e);return}
+ if(!$('classPane').hidden){classBoard.keydown(e);return}
  if(!$('typesPane').hidden){if(e.key==='Escape')setWalk(true);return}
  if(!$('walk').hidden){
    if(!$('modulePane').hidden){if(e.key==='Escape')setWalk(true);return}
@@ -338,4 +364,5 @@ window.onkeydown=e=>{
  }else if(e.key==='Escape'){mode='map';show(side)}
 };
 initWalkthrough();initStructure();initNavigation();
+if(location.hash==='#class-map'&&!$('classTab').hidden)classBoard.open();
 </script></html>

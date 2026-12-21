@@ -42,6 +42,16 @@ For each changed type, each revision keeps up to two incoming and two outgoing s
 
 The caller picker uses each revision's full reverse index, independently of graph depth. After diffs receive priority, the board can include up to five lines per site or declaration from either snapshot, subject to the preview budget. Files over 2 MB and binary content are skipped. Only the HTML embeds this source.
 
+### Class diagram
+
+The HTML includes an additional index of all named declarations recognized by the type adapters. It uses shared node IDs and records line numbers for each revision separately. The browser reads this index when Class map opens. It can increase the board size on large repositories. The full index stays out of the JSON, prompts and PR comment. It does not change call reachability or risk.
+
+Arrows run from the declaring type to its target. A dashed hollow triangle means implements, a solid hollow triangle means extends, and a solid green arrow means a typed field. Dashed dependencies include type uses, construction and member access. Dotted edges show nesting. This is a UML-style code view. It cannot infer a database schema from field names.
+
+Entity recognition uses explicit `@Entity` annotations or decorators and Python classes with an explicit `__tablename__` assignment. Kotlin and TypeScript fields annotated with `OneToOne`, `OneToMany`, `ManyToOne` or `ManyToMany` carry the declared cardinality when their target resolves. No database connection or schema introspection is involved. A bare ID, dynamic association or unresolved external model does not establish a relation.
+
+Views above 100 declarations initially group by folder or name range. Group arrows aggregate references across the visible groups. On large expanded canvases, the overview simplifies long links until a card is selected. Search and the details list provide keyboard access. Dragged positions last until the view is rebuilt.
+
 ### Reading unresolved calls
 
 Start with **ambiguous** calls that have multiple candidates and **internal** misses with a local receiver, relative import or known project module. **Dynamic** covers callbacks and complex expressions such as chained calls. **External or builtin** identifies recognized standard-library imports and builtins. **Unknown** includes receivers whose origin cannot be established. These are hints for review. They do not establish whether a call succeeds at runtime.

@@ -461,7 +461,17 @@ def references(index, paths, side):
     side["references"] = sites
 
 
-def compare(old, new, changed, depth, configs=(None, None), scip=None, trees=None):
+def compare(
+    old,
+    new,
+    changed,
+    depth,
+    configs=(None, None),
+    scip=None,
+    trees=None,
+    *,
+    diagram=None,
+):
     left, right = Index(old, configs[0]), Index(new, configs[1])
     left.link()
     right.link()
@@ -513,7 +523,7 @@ def compare(old, new, changed, depth, configs=(None, None), scip=None, trees=Non
     from .diff import analyze
     from .type_graph import compare_types
 
-    result["type_graph"] = compare_types(left, right)
+    result["type_graph"] = compare_types(left, right, diagram)
 
     from .structure import summarize
 

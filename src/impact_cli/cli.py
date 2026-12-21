@@ -335,7 +335,10 @@ def analyze(args, repo, state, repeat=False):
             )
             store.flush()
             status(f"Parsed {store.misses} files · reused {store.hits}")
-            data = compare(old, new, changed, args.depth, configs, scip, trees)
+            diagram = {}
+            data = compare(
+                old, new, changed, args.depth, configs, scip, trees, diagram=diagram
+            )
             if since:
                 previous = {}
                 if since == tip and head:
@@ -371,6 +374,7 @@ def analyze(args, repo, state, repeat=False):
             patches,
             trees=trees,
             snippets=excerpts(repo, trees, local, data, patches),
+            diagram=diagram,
         )
         cache.save(manifest, key, out, files)
     else:

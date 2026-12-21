@@ -82,6 +82,19 @@ Open **Types** and select **Symbol**. The two columns on the left show that `par
 
 The map follows up to two levels in each direction from a changed type. Use **+ more** to show additional branches, **Include tests** for test consumers, and **Before** for deleted types. Unchanged types show the part of the graph retained for this comparison. [See supported relationships and limits](docs/analysis.md#type-relationships).
 
+### Which classes implement the same interface?
+
+Open **Class map** and search for `Invoice` in the [billing example](examples/Billing.kt). The purple dashed arrows show both `Invoice` and `Subscription` implementing `Payable`. The orange arrow labeled `customer N:1` follows the many-to-one relationship from `Invoice` to `Customer`.
+
+![A class diagram with Invoice selected, its customer relationship, and two implementations of Payable.](docs/images/class-map.png)
+
+- **PR changes** starts with changed declarations and their contracts and database associations. **All types** includes unchanged declarations. **Entities** limits the map to recognized entities. The search box can find any declaration in the chosen revision.
+- Click a type to highlight its links and inspect their source lines. Double-click or choose **Focus** to bring its neighbors and other implementations of the same interfaces onto one canvas. Choose **Types** for the two-level view when available.
+- Click legend items to filter arrows. Drag a card to reposition it, drag the background to pan, and use the zoom controls or pinch on a trackpad. **Fit** preserves card positions. **Reset layout** restores the initial arrangement.
+- Large maps start in groups. Open a group, return with **Up**, or choose **Expand all**. Tests are optional. Switch **Before** and **After** to compare revisions.
+
+[How the class diagram resolves relationships](docs/analysis.md#class-diagram)
+
 ### Which calls cross a module boundary?
 
 On the same board, open **Modules → After**. Click **+16** between `impact_cli` and `impact_cli/provenance`. The first row shows `analyze` calling `hunk_summary` at line 345. Select either method to inspect it.
@@ -156,7 +169,7 @@ To add scores to a local board, download and extract **impact-review** from the 
 
 Impact saves reports under `$(git rev-parse --absolute-git-dir)/impact`. Local edits use `working/`, commit comparisons use the short head SHA, and PRs use `pr-123/`. Choose a different directory with `--out`.
 
-**Keep the board private when reviewing private code.** It embeds diffs, intervening lines, and short source excerpts from callers, including unchanged files. These previews stay out of the JSON and shared Markdown. Keep the PNG files beside it for offline downloads.
+**Keep the board private when reviewing private code.** It embeds the repository-wide class index for both snapshots, diffs, intervening lines, and short source excerpts from callers, including unchanged files. These previews stay out of the JSON and shared Markdown. Keep the PNG files beside it for offline downloads.
 
 | File | Contents |
 | --- | --- |
