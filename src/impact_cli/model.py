@@ -16,6 +16,7 @@ class Symbol:
     digest: str
     signature: str = ""
     calls: list = field(default_factory=list)
+    definition: tuple = ()
     call_spans: list = field(default_factory=list)
     types: dict = field(default_factory=dict)
     routes: list = field(default_factory=list)
@@ -48,6 +49,8 @@ class Unit:
         self.imports = {}
         self.exports = {}
         self.stars = []
+        self.declarations = []
+        self.type_uses = []
         self.types = {}
         self.functions = []
         self.bad = False

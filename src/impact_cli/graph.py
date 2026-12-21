@@ -438,6 +438,29 @@ def indirect_calls(deltas, index):
     return bridges
 
 
+def references(index, paths, side):
+    definitions = defaultdict(lambda: defaultdict(list))
+    sites = {}
+    for key, fn in sorted(index.symbols.items()):
+        if fn.path not in paths or not fn.definition:
+            continue
+        line, start, end, name = fn.definition
+        definitions[fn.path][line].append((start, end, name, key))
+        sites[key] = [
+            dict(
+                caller=a,
+                path=index.symbols[a].path,
+                label=index.symbols[a].label,
+                line=at,
+                via=kind,
+                test=index.units[index.symbols[a].path].test,
+            )
+            for a, at, kind in sorted(set(index.back.get(key, ())))
+        ]
+    side["definitions"] = {path: dict(lines) for path, lines in definitions.items()}
+    side["references"] = sites
+
+
 def compare(old, new, changed, depth, configs=(None, None), scip=None, trees=None):
     left, right = Index(old, configs[0]), Index(new, configs[1])
     left.link()
@@ -488,10 +511,14 @@ def compare(old, new, changed, depth, configs=(None, None), scip=None, trees=Non
         after=slice_graph(right, {k: v for k, v in changes.items() if k in b}, depth),
     )
     from .diff import analyze
+    from .type_graph import compare_types
+
+    result["type_graph"] = compare_types(left, right)
 
     from .structure import summarize
 
     for side, index in (("before", left), ("after", right)):
+        references(index, set(changed), result[side])
         result[side]["diff_calls"] = diff_calls(index, set(changed), changes)
     analyze(result, left, right)
     result["structure"] = summarize(result, left, right, trees or (old, new))

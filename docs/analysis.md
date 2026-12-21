@@ -24,11 +24,23 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `before`, `after` | Independent graph slices. No path joins an old edge to a new edge. |
 | `nodes`, `edges` | Symbol metadata keyed by ID, and arrays of caller ID, target ID, one-based call line and resolution kind. |
 | `direct_calls`, `call_targets` | All resolved direct targets of changed methods, with metadata for callees outside the reverse slice. These extra callees do not expand the blast radius. |
+| `definitions`, `references` | Per revision, declaration spans by path and line, and resolved incoming sites by method ID for declarations in changed files. Spans use zero-based UTF-8 byte offsets with exclusive ends. Sites include caller ID, file, label, one-based line, resolution kind, and test status. |
+| `type_graph` | Type changes by declaration ID and separate `before` and `after` maps with nodes and edges. |
 | `indirect_calls` | Maps a former direct target to one intermediate method that still reaches it in the proposed graph. This does not prove behavioral equivalence. |
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
 | `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
 | `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
 | `parse_issues`, `unresolved`, `unmapped` | Files with parser issues, unmatched or external calls in a slice, and changed files with no mapped symbol change. Partial parse results can still contribute edges. |
+
+### Type relationships
+
+The index compares a declaration's normalized body and header at the same file path and nested name. Edits inside a class can also mark its enclosing class as modified. A rename or move produces a removal and an addition. Types are separate from call edges, risk scores and method-oriented `unmapped` counts.
+
+The adapters recognize Python classes (including dataclasses, protocols and typed dictionaries), JavaScript classes, TypeScript classes, interfaces, enums and aliases, and Kotlin classes, objects, interfaces, enums and aliases. Edges are arrays of source ID, destination ID, relation and one-based source line. They record inheritance, implementation, annotations, construction, nesting and selected Kotlin member accesses. A reference inside a method belongs to its enclosing type. Elsewhere the source can be a function or file marked with `usage:`.
+
+For each changed type, each revision keeps up to two incoming and two outgoing steps, including paths through unchanged types. For example, if `A → B → C → D → E` and only `C` changes, all five appear. A different type that also points to `D` is outside that path. The board groups shared neighbors, suppresses cycles back to the center and shows a type at its nearest level on each side. Expanding a direct column reveals paths through those additional cards. Re-centering on an unchanged type explores only the retained edges. Resolution uses local declarations, explicit imports and Kotlin packages. Ambiguous destinations are skipped. Dynamic factories, shadowing, re-exports, duplicate declarations and complex generic expressions can cause missing or imprecise links. These are static source relationships and do not imply runtime dispatch.
+
+The caller picker uses each revision's full reverse index, independently of graph depth. After diffs receive priority, the board can include up to five lines per site or declaration from either snapshot, subject to the preview budget. Files over 2 MB and binary content are skipped. Only the HTML embeds this source.
 
 ### Reading unresolved calls
 

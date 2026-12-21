@@ -15,6 +15,7 @@ from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
 from .render import report_files, summary
+from .references import excerpts
 from .store import Facts
 from .provenance.evidence import hunk_summary
 
@@ -365,7 +366,12 @@ def analyze(args, repo, state, repeat=False):
             data["history"] = history.signals(repo, data, args.history_commits)
         data["test_commands"] = check.commands(repo, data)
         data["receipts"] = check.receipts(repo, state, data)
-        files = report_files(data, patches, trees=trees)
+        files = report_files(
+            data,
+            patches,
+            trees=trees,
+            snippets=excerpts(repo, trees, local, data, patches),
+        )
         cache.save(manifest, key, out, files)
     else:
         status("Cache hit · reusing unchanged report")

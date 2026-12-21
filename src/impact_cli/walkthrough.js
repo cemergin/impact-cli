@@ -128,8 +128,11 @@ function fillIntro(){
   }).filter(Boolean);
   if(origins.length)put(metrics,'span',origins.join(' · ')+' affected');
   if(report.unmapped.length){
-    const button=put(metrics,'button',plural(report.unmapped.length,'file')+' to inspect','caution');
-    button.onclick=()=>{selectFile(report.unmapped[0]);setCategory('Files');collapseRail()};
+    const mapped=new Set(Object.keys(report.type_graph?.changes||{}).map(k=>(report.type_graph.after.nodes[k]||report.type_graph.before.nodes[k]).path));
+    const missing=report.unmapped.filter(p=>!mapped.has(p));
+    if(!missing.length)return;
+    const button=put(metrics,'button',plural(missing.length,'file')+' to inspect','caution');
+    button.onclick=()=>{setWalk(true);selectFile(missing[0]);setCategory('Files');collapseRail()};
     button.title='No method changes mapped. Review these files directly.';
   }
 }
@@ -198,22 +201,29 @@ function selectFile(path){
   if(focusFile!==path)remember();
   focusKey=null;focusFile=path;expanded.clear();filterChanges();collapseRail();renderStory();
 }
+const typeParents=new WeakMap();
 function drawConnections(){
   if(!$('modulePane').hidden)return;
-  const root=$('story');
+  const root=$('typesPane').hidden?$('story'):$('typeDetail');
   const diagram=root.querySelector('.flow'),svg=diagram?.querySelector('svg');
   if(!svg||!diagram||$('walk').hidden)return;
   svg.replaceChildren();
   if(getComputedStyle(diagram).display!=='grid')return;
-  const box=diagram.getBoundingClientRect(),mid=diagram.querySelector('.currentCard').getBoundingClientRect();
+  const box=diagram.getBoundingClientRect(),center=diagram.querySelector('.currentCard');
+  const selected=diagram.querySelector('.twoLevels .linkCard:is(:hover,:focus-visible)');
+  const via=typeParents.get(selected)||[];
   for(const el of diagram.querySelectorAll('.linkCard')){
-    const left=el.dataset.dir==='incoming',b=el.getBoundingClientRect();
+    for(const parent of typeParents.get(el)||[center])drawLink(el,parent);
+  }
+  function drawLink(el,parent){
+    const mid=parent.getBoundingClientRect(),left=el.dataset.dir==='incoming',b=el.getBoundingClientRect();
     const x1=(left?b.right:mid.right)-box.left,x2=(left?mid.left:b.left)-box.left;
     const y1=(left?b:mid).top-box.top+(left?b:mid).height/2;
     const y2=(left?mid:b).top-box.top+(left?mid:b).height/2;
     const m=(x1+x2)/2;
-    const stroke=({gained:'#31a57a',lost:'#d87a82',kept:'#a2aec0'})[el.dataset.kind];
-    svgEl(svg,'path',{d:'M'+x1+' '+y1+' C'+m+' '+y1+' '+m+' '+y2+' '+(x2-5)+' '+y2,fill:'none',stroke,'stroke-width':1.6,'stroke-dasharray':el.dataset.kind==='lost'?'4 4':'none'});
+    const traced=selected===el||selected===parent||via.includes(el);
+    const stroke=traced?'#e96127':({gained:'#229568',lost:'#d87a82',kept:'#8294a8',unknown:'#b18955'})[el.dataset.kind];
+    svgEl(svg,'path',{d:'M'+x1+' '+y1+' C'+m+' '+y1+' '+m+' '+y2+' '+(x2-5)+' '+y2,fill:'none',stroke,'stroke-width':traced?2.5:1.6,'stroke-dasharray':['lost','unknown'].includes(el.dataset.kind)?'4 4':'none'});
     svgEl(svg,'path',{d:'M'+(x2-7)+' '+(y2-3.5)+' l6 3.5 -6 3.5Z',fill:stroke});
   }
 }
@@ -236,6 +246,9 @@ function addColumn(flow,links,dir){
     btn.title=(incoming?reviewNode(id)?.path:reviewNode(focusKey).path)+' · '+lines.map(l=>'L'+l).join(', ')+' · '+via.join(', ');
     btn.onclick=()=>choose(id);
   }
+  if(!incoming&&!links.length&&reviewNode(focusKey).gaps?.length){
+    unresolvedColumn(col,reviewNode(focusKey).gaps);return;
+  }
   if(!links.length)put(col,'p',incoming?'No callers in view':'No calls in view','emptyText');
   if(links.length>5){
     const b=put(col,'button',expanded.has(dir)?'Show fewer':'+ '+(links.length-5)+' more','moreLinks');
@@ -249,7 +262,13 @@ function focusCard(flow,key,n){
   const [owner,name]=methodParts(key);
   put(card,'small',changeName[status]||status,'changeBadge');
   put(card,'div',owner,'currentOwner');
-  methodText(put(card,'strong',''),name);
+  const action=put(card,'button','','methodName');
+  methodText(action,name);
+  const revision=newSide.references?.[key]?'after':'before';
+  if(report[revision].references?.[key]){
+    action.title='Show references to '+name;
+    bindReferences(action,key,revision);
+  }else action.disabled=true;
   const foot=put(card,'div','','currentFoot');
   put(foot,'span','L'+n.line+'–'+n.last);
   if(patches.has(n.path))put(foot,'button',report.changes[key]?'View diff ↗':'File diff ↗').onclick=()=>showPatch(n.path,key);
@@ -276,13 +295,18 @@ function renderStory(){
     put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);promptButton(row,()=>filePrompt(focusFile));
 
     put(story,'p',focusFile,'filePath');
+    const hasTypes=fileTypes(story,focusFile);
     const keys=Object.keys(report.changes).filter(k=>reviewNode(k).path===focusFile).sort(reviewSort);
-    if(!keys.length)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
+    if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
     for(const k of keys)put(story,'button',method(k),'fileMethod').onclick=()=>choose(k);
     previewDiff($('evidence'),focusFile,null);return;
   }
   const n=reviewNode(focusKey),ins=compareLinks(focusKey,'incoming'),outs=compareLinks(focusKey,'outgoing');
-  const row=storyTop('Call flow');
+  const row=storyTop(filename(n.path));
+  row.querySelector('h2').title=n.path;
+  if(n.risk!=null&&!n.test)put(row,'span','Risk '+n.risk+'/100','riskTag');
+  const refs=(newSide.references?.[focusKey]||oldSide.references?.[focusKey]);
+  if(refs)bindReferences(put(row,'button',plural(refs.length,'reference'),'refAction'),focusKey,newSide.references?.[focusKey]?'after':'before');
   const links=[...ins,...outs];
   for(const [kind,label] of [['gained','added'],['lost','removed']]){
     const count=links.filter(l=>l.kind===kind).length;
@@ -305,13 +329,12 @@ function renderStory(){
   svgEl(flow,'svg',{id:'connections',width:'100%',height:'100%','aria-hidden':true});
   addColumn(flow,ins,'incoming');focusCard(flow,focusKey,n);addColumn(flow,outs,'outgoing');
   const caption=put(story,'div','','flowCaption');
-  const domain=moduleLabel(n);
-  const file=put(caption,'span',domain+' / '+filename(n.path));file.title=n.path;
+  const reach=reviewPaths(focusKey);
+  pathSelector(caption,reach.paths,n);
   if(!report.changes[focusKey])put(caption,'span','Context · only connections in this review are shown');
   else if(n.unresolved)put(caption,'button',plural(n.unresolved,'unresolved call')+' ↗','textAction').onclick=()=>openMap(focusKey);
   requestAnimationFrame(drawConnections);
   if(report.changes[focusKey]&&patches.has(n.path))previewDiff($('evidence'),n.path,focusKey);
-  const reach=reviewPaths(focusKey);
   evidenceTabs(n,reach);
 }
 
@@ -404,6 +427,7 @@ function evidenceTabs(node,reach){
   switchTab(detailTab);
 }
 function setWalk(on){
+  $('typesPane').hidden=true;$('typesTab').classList.remove('on');$('typesTab').setAttribute('aria-pressed','false');
   $('modulePane').hidden=true;$('workspace').hidden=false;
   $('modulesTab').classList.remove('on');$('modulesTab').setAttribute('aria-pressed','false');
   $('walk').hidden=!on;

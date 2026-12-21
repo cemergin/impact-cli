@@ -122,14 +122,17 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 /*walkthrough.css*/
 </style>
 <header id="top">
-<div class="brand"><svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#5546d9"/><g stroke="white" stroke-width="1.9" fill="none" stroke-linecap="round"><path d="M8 9v12m0-6h5q4 0 4-4V8m-4 7q4 0 4 4v2h5"/><circle fill="white" cx="8" cy="9" r="1.8"/><circle fill="white" cx="17" cy="8" r="1.8"/><circle fill="white" cx="22" cy="21" r="1.8"/></g></svg>Impact</div>
+<div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><g stroke="#ff7545" stroke-width="3.4" fill="none"><path d="M4 5v9c0 5 4 8 9 8h11M4 14h8c4 0 6-3 6-7V4"/><circle cx="4" cy="5" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="24" cy="22" r="2"/></g></svg>Impact</div>
 <div id="project"></div>
-<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
+<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="typesTab" hidden><svg viewBox="0 0 20 20"><path d="m10 2 8 4v8l-8 4-8-4V6zM2 6l8 4 8-4m-8 4v8"/></svg>Types<span id="typeCount"></span></button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
 <span class="spacer"></span><small id="refs"></small>
 <button id="openDiff"><svg viewBox="0 0 20 20"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Code diff <span id="diffCount"></span></button>
 </header>
 <section id="walk" aria-label="Change review">
 <div id="intro"><div class="introRow"><h1 id="prTitle"></h1><div class="reviewProgress" role="status"></div></div><div id="metrics"></div></div>
+<section id="typesPane" aria-label="Type relationships" hidden>
+<nav id="typesRail" aria-label="Changed types"><div class="segment" id="typeSides"></div><input type="search" id="typeSearch" placeholder="Find a type…" aria-label="Find a type"><div id="typeList"></div></nav>
+<section id="typeDetail" aria-label="Type map"></section></section>
 <section id="modulePane" aria-label="Module dependencies" hidden>
 <nav id="moduleRail" aria-label="Repository modules"><div class="segment" id="moduleSides"></div><input id="moduleSearch" type="search" placeholder="Find a module…" aria-label="Find a module"><div id="moduleList"></div></nav>
 <section id="moduleDetail" aria-label="Selected module"></section></section>
@@ -162,6 +165,7 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <button id="wrap" class="on">Wrap</button><button id="prevHunk" aria-label="Previous hunk">↑</button><small id="hunkCount"></small><button id="nextHunk" aria-label="Next hunk">↓</button><button id="closeDiff">Close ✕</button></div>
 <div class="diffBody"><nav id="fileList" aria-label="Changed source files"></nav><section class="diffRight"><select id="filePicker" aria-label="Source file"></select>
 <div class="diffPath"><div><div id="filename"></div><small id="diffTarget"></small></div><div id="diffReview"></div></div><div id="code" class="wrap" tabindex="0"></div></section></div></dialog>
+<div id="refPopover" role="dialog" aria-label="Method references" hidden></div>
 <dialog id="manualPrompt" aria-label="Copy AI prompt"><p>Press ⌘C / Ctrl+C to copy</p><textarea readonly aria-label="Markdown prompt"></textarea><form method="dialog"><button>Close</button></form></dialog>
 <script>
 const [report,svgs,charts,maps,changes]=/*PAYLOAD*/;
@@ -178,6 +182,8 @@ const reviewIds=/*REVIEW_IDS*/;
 /*review*/
 /*walkthrough*/
 /*structure*/
+/*navigation*/
+/*types*/
 function transform(){updateLevels();updateMini();paper.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')';$('scale').textContent=Math.round(zoom*100)+'%'}
 function fitScale(){return Math.min(1.18,(canvas.clientWidth-24)/w,(canvas.clientHeight-24)/h)}
 function fit(){zoom=fitScale();x=(canvas.clientWidth-w*zoom)/2;y=(canvas.clientHeight-h*zoom)/2;transform()}
@@ -322,13 +328,14 @@ canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{e.preventDefault();if(!e.ctrlKey&&!e.metaKey){x-=e.shiftKey?e.deltaY:e.deltaX;y-=e.shiftKey?0:e.deltaY;transform();return}const b=canvas.getBoundingClientRect();scale(Math.exp(-e.deltaY*.002),e.clientX-b.left,e.clientY-b.top)};
 window.onresize=()=>{if($('walk').hidden){updateLevels();updateMini()}else drawConnections()};
 window.onkeydown=e=>{
- if($('manualPrompt').open)return;
+ if($('manualPrompt').open||!refPopover.hidden)return;
  if(dialog.open){diffKey(e);return}
+ if(!$('typesPane').hidden){if(e.key==='Escape')setWalk(true);return}
  if(!$('walk').hidden){
    if(!$('modulePane').hidden){if(e.key==='Escape')setWalk(true);return}
    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'){e.preventDefault();toggleRail(true);$('findChange').focus()}
    if(e.key==='Escape'){collapseRail();if(e.target===$('findChange')){e.target.value='';filterChanges();e.target.blur()}}
  }else if(e.key==='Escape'){mode='map';show(side)}
 };
-initWalkthrough();initStructure();
+initWalkthrough();initStructure();initNavigation();
 </script></html>
