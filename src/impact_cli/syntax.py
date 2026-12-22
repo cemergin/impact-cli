@@ -47,6 +47,15 @@ def grammar(lang):
             "arrow_function",
             "export_statement",
             "assignment_expression",
+            "arguments",
+            "pair",
+            "shorthand_property_identifier",
+        ]
+    if lang in ("javascript", "tsx"):
+        queries += [
+            "jsx_opening_element",
+            "jsx_self_closing_element",
+            "jsx_attribute",
         ]
     if lang in ("typescript", "tsx"):
         queries += [
@@ -308,6 +317,83 @@ def js_handler(n, functions, test=False):
     return ""
 
 
+def js_bindings(pattern):
+    """Names introduced by a parameter or destructuring pattern."""
+    stack = [pattern]
+    while stack:
+        n = stack.pop()
+        if n is None:
+            continue
+        if n.type in ("identifier", "shorthand_property_identifier_pattern"):
+            yield text(n)
+        elif n.type == "pair_pattern":
+            stack.append(field(n, "value"))
+        elif n.type in ("assignment_pattern", "object_assignment_pattern"):
+            stack.append(field(n, "left"))
+        elif n.type in ("required_parameter", "optional_parameter"):
+            stack.append(field(n, "pattern"))
+        elif n.type.endswith("_pattern") or n.type == "formal_parameters":
+            stack.extend(n.named_children)
+
+
+def js_shadowed(n, name, functions):
+    """Whether a local value hides the function that this name would resolve to."""
+    while n := n.parent:
+        if n.type == "statement_block":
+            for stmt in n.named_children:
+                if stmt.type == "function_declaration" and name == text(
+                    field(stmt, "name")
+                ):
+                    return False
+                if stmt.type not in ("lexical_declaration", "variable_declaration"):
+                    continue
+                for item in stmt.named_children:
+                    if name in js_bindings(field(item, "name")):
+                        value = field(item, "value")
+                        return value is None or value.id not in functions
+        elif n.type == "for_in_statement":
+            if name in js_bindings(field(n, "left")):
+                return True
+        elif name in js_bindings(field(n, "parameters") or field(n, "parameter")):
+            return True
+    return False
+
+
+def js_uses(unit, caps, functions):
+    """Record rendered components and functions handed over without a call."""
+    known = {f.name for f in unit.functions if not f.owner} | unit.imports.keys()
+    found = []
+    for kind in ("jsx_opening_element", "jsx_self_closing_element"):
+        for n in caps.get(kind, []):
+            tag = field(n, "name")
+            if tag and (text(tag)[:1].isupper() or tag.type == "member_expression"):
+                found.append((tag, "component"))
+    for n in caps.get("arguments", []):
+        found.extend((c, "reference") for c in n.named_children)
+    for n in caps.get("pair", []):
+        found.append((field(n, "value"), "reference"))
+    for n in caps.get("jsx_attribute", []):
+        for value in n.named_children:
+            if value.type == "jsx_expression":
+                found.extend((c, "reference") for c in value.named_children)
+    for n in caps.get("shorthand_property_identifier", []):
+        found.append((n, "reference"))
+    for n, kind in sorted(found, key=lambda item: item[0].start_byte):
+        if kind == "reference" and n.type not in (
+            "identifier",
+            "shorthand_property_identifier",
+        ):
+            continue
+        target = text(n)
+        root = target.split(".")[0]
+        fn = ancestor(n, functions)
+        if not fn or root not in known or js_shadowed(n, root, functions):
+            continue
+        fn.uses.append((target, at(n), kind))
+        row, column = n.end_point
+        fn.call_spans.append((target, at(n), row + 1, column))
+
+
 def register_js_route(n, functions, unit):
     target = text(field(n, "function"))
     match = re.fullmatch(
@@ -564,6 +650,7 @@ def parse_tree(unit, data, queue):
         kotlin_bindings(unit, caps, classes, funcs)
     else:
         js_variables(unit, caps, funcs)
+        js_uses(unit, caps, funcs)
     for n in sorted(caps.get("call_expression", []), key=lambda a: a.start_byte):
         if not kt:
             register_js_route(n, funcs, unit)

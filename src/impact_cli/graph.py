@@ -281,6 +281,11 @@ class Index:
                     add(key, options[0], line, kind)
                 else:
                     self.unknown[key] += 1
+            # Most components and passed names are external, so a miss is no gap.
+            for target, line, kind in fn.uses:
+                options, _ = self.resolve(u, fn, target)
+                if len(options) == 1 and options[0] != key:
+                    add(key, options[0], line, kind)
             for msg, line in (
                 fn.publishes
                 if self.config.get("presets", {}).get("queues", True)

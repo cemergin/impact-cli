@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Link React components to the code that renders them, and functions to the code that passes them along, such as `rows.map(toOrder)` or `onPress={save}`.
+
 - Count JavaScript and TypeScript test callbacks such as `it('adds tax', () => …)` and `beforeEach` as test callers. Risk scores drop for changes they cover, so `--max-risk` gates may see different scores. Stop suggesting test commands for helper files in test folders.
 
 - Include direct callers in copied prompts, format test-boundary bullets consistently, and skip missing module endpoints in filtered reports.
