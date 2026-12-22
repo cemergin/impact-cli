@@ -1,0 +1,41 @@
+#classPane,.classMain{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+.classTools,.classBody,#classLegend,.classZoom,.classTools label,.classHead,.classActions{display:flex;align-items:center;gap:9px}
+.classTools{padding:12px 20px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.classTools>strong{font-size:17px;letter-spacing:-.4px;margin-right:10px}
+.classTools select,.classTools button,.classTools input,.classTools label{font-size:12px}
+.classTools label{gap:4px;white-space:nowrap}
+.classTools select{min-height:32px;padding:5px 10px}
+#classFinder{margin-left:auto;position:relative;width:clamp(195px,21vw,365px)}
+#classSearch{width:100%;padding:8px 11px}
+#classResults{position:absolute;right:0;top:calc(100% + 5px);background:white;z-index:5;width:min(430px,92vw);max-height:50vh;overflow:auto;border-radius:9px;border:1px solid #cdd9e2;box-shadow:0 12px 26px #18385322;padding:6px}
+.classBody{flex:1;min-height:0;align-items:stretch;gap:0}
+#classLegend{padding:9px 15px;background:#fff;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:3px}
+#classLegend button{display:flex;align-items:center;gap:6px;border-color:transparent;padding:5px 8px;font-size:12px;font-weight:550;color:#30485f}
+#classLegend button[aria-pressed=false]{opacity:.5;text-decoration:line-through;background:#f1f4f7}
+#classLegend button:hover{background:#edf3fa}
+#classStage{flex:1;position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(#cdd9e4 .9px,transparent 1px) 0 0/17px 17px,#f6f9fc}
+#classCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.classZoom,#classCount{position:absolute;bottom:13px;background:#fff;border:1px solid #d7e0ea;box-shadow:0 3px 8px #1029440c;border-radius:8px}
+.classZoom{left:14px;padding:4px;gap:1px}
+.classZoom button{font-size:12px;font-weight:600;border:none;padding:6px 9px}
+#classMinus,#classPlus{font-size:17px;line-height:16px}
+#classScale{min-width:52px;font-family:var(--code)}
+#classCount{right:14px;padding:8px 12px;color:#516578;font-size:12px;pointer-events:none}
+#classInfo{width:clamp(260px,21vw,340px);padding:18px;overflow:auto;border-left:1px solid var(--border);overflow-wrap:anywhere}
+#classInfo h2{font-size:17px;margin:3px 0 5px}
+#classInfo h3{letter-spacing:0;text-transform:none;font-size:13px;color:#455d75;margin:19px 0 7px}
+.classHead{justify-content:space-between;color:#586e85;font-size:12px}
+.classHead button{border:none;padding:4px 6px}
+.classActions{gap:6px;margin:14px 0}
+.classActions button{padding:6px 10px;font-size:12px}
+#classInfo .diagramItem,#classResults .diagramItem{display:block;width:100%;border:0;border-bottom:1px solid #e8eef4;border-radius:0;padding:10px 5px;text-align:left;overflow-wrap:anywhere}
+.diagramItem strong,.diagramItem small{display:block;line-height:1.5}
+.diagramItem small{font:500 11px/1.5 var(--ui);color:var(--edge,#637487);margin-top:3px}
+.diagramItem:hover{background:#edf4fb}
+.largeHint,.classMore,#classEmpty{font-size:12px;line-height:1.6;color:#485e72}
+#classEmpty{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);text-align:center}
+@media(max-width:1260px){#refs{display:none}#top{gap:12px}#top .views button{padding:0 9px}}
+@media(max-width:1000px){#project{display:none}.classTools{padding:8px 12px}.classTools>strong{display:none}#classLegend{padding:5px}}
+@media(max-width:850px){.classBody{position:relative}#classInfo{position:absolute;right:0;top:0;bottom:0;z-index:2;background:white;width:min(340px,87vw);box-shadow:-8px 0 25px #1830490d}.classTools{gap:6px}#classFinder{flex:1;min-width:160px}#classResults{position:fixed;top:auto;right:4vw;margin-top:4px}}
+@media(max-width:680px){#top .views button{font-size:10.5px;line-height:1.18;padding:0 2px}#top .views{min-width:0}#top .brand svg{width:21px}#classLegend{flex-wrap:nowrap;overflow:auto}#classLegend button{flex:none;font-size:11px}.classTools label{font-size:11px}#classCount{bottom:62px;left:14px;right:auto}.classZoom{bottom:15px}.classTools select{padding:5px}#classSides button{padding:5px 7px}}
+@media(max-width:500px){.classZoom{max-width:calc(100% - 25px);flex-wrap:wrap}.classZoom button{font-size:11px;padding:5px 6px}#classCount{top:10px;bottom:auto}#classScale{min-width:34px}}

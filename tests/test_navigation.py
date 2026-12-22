@@ -283,3 +283,54 @@ assert.ok(typeLinks(true).some(x=>x.id==='usage:x.py#save'));
             check=True,
             text=True,
         )
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run board logic")
+    def test_review_shortcuts_resolve_nested_removed_and_referenced_types(self):
+        old = {
+            "x.py": """class Outer:
+    class Inner:
+        def gone(self): return 1
+class Kept: pass
+"""
+        }
+        new = {
+            "x.py": """class Outer:
+    def added(self): return 2
+class Kept: pass
+class Extra: pass
+def make():
+    return Extra(), Extra(), Outer()
+def unrelated(): return 0
+"""
+        }
+        graph = comparison(old, new)["type_graph"]
+        script = (
+            Path(__file__).parents[1] / "src/impact_cli/navigation.js"
+        ).read_text()
+        setup = """
+const assert=require('node:assert/strict'), $=()=>({}), keyOrder=(a,b)=>a.localeCompare(b);
+"""
+        harness = """
+const targets=(line,last,side='after')=>reviewTypes('x.py',line?{line,last}:null,side)
+  .map(t=>[t.key,t.side]);
+assert.deepEqual(targets(3,3,'before'),[['x.py#Outer.Inner','before']]);
+assert.deepEqual(targets(2,2),[['x.py#Outer','after']]);
+assert.deepEqual(targets(5,6),[['x.py#Extra','after'],['x.py#Outer','after']]);
+assert.deepEqual(targets(7,7),[]);
+assert.deepEqual(targets(null),[
+  ['x.py#Extra','after'],['x.py#Outer','after'],['x.py#Outer.Inner','before']
+]);
+typeGraph=null;
+assert.deepEqual(targets(2,2),[]);
+"""
+        subprocess.run(
+            ["node", "-"],
+            input="let typeGraph="
+            + json.dumps(graph)
+            + ";\n"
+            + setup
+            + script.replace("/*SITE_PREVIEWS*/", "{}")
+            + harness,
+            check=True,
+            text=True,
+        )

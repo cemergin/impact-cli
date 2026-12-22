@@ -28,6 +28,10 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
+- Jump from Review to related maps, modules, code diffs and evidence tabs. Keep the selected class visible in large neighborhoods.
+
+- Explore a draggable Class map with repository-wide search, shared interfaces, field references, annotated database associations and revision filters.
+
 - Follow a method definition to a searchable list of callers from either revision and preview the exact source line, including calls in unchanged files.
 - Explore changed classes, interfaces and data structures in the new Types view. Trace up to two levels of incoming and outgoing relationships, highlight paths and inspect their source lines.
 

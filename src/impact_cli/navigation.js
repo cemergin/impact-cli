@@ -228,3 +228,86 @@ function initNavigation(){
   };
   initTypes();
 }
+
+// Resolve shortcuts from the current selection, never from a tab's last visit.
+function reviewTypes(path,node,revision){
+  if(!typeGraph?.[revision])return [];
+  const {nodes,edges=[]}=typeGraph[revision];
+  const targets=new Map();
+  function add(key,side){
+    const type=typeGraph[side].nodes[key];
+    if(type&&!key.startsWith('usage:'))targets.set(key,{key,side,label:type.name,path:type.path});
+  }
+  if(!node){
+    for(const [key,status] of Object.entries(typeGraph.changes)){
+      const side=status==='removed'?'before':'after';
+      if(typeGraph[side].nodes[key]?.path===path)add(key,side);
+    }
+  }else{
+    // The smallest enclosing declaration wins, including nested classes.
+    const owners=Object.keys(nodes).filter(k=>{
+      const n=nodes[k];
+      return !k.startsWith('usage:')&&n.path===path&&n.line<=node.line&&n.last>=node.last;
+    });
+    const span=k=>nodes[k].last-nodes[k].line;
+    owners.sort((a,b)=>span(a)-span(b));
+    for(const key of owners)if(span(key)===span(owners[0]))add(key,revision);
+    if(!targets.size)for(const [from,to,,line] of edges){
+      if(nodes[from]?.path===path&&line>=node.line&&line<=node.last)add(to,revision);
+    }
+  }
+  return [...targets.values()].sort((a,b)=>keyOrder(a.label,b.label)||keyOrder(a.path,b.path));
+}
+
+function relatedLink(bar,tab,label,choices,open){
+  if(!choices.length)return;
+  const item=put(bar,'div','','relatedLink');
+  const icon=$(tab).querySelector('svg').cloneNode(true);
+  icon.setAttribute('aria-hidden','true');item.append(icon);
+  if(choices.length===1){
+    const target=choices[0];
+    const button=put(item,'button',label);
+    button.title=label+' · '+target.label;
+    button.onclick=()=>open(target);
+    return;
+  }
+  const menu=put(item,'select','');
+  menu.setAttribute('aria-label',label+' for this file or method');
+  put(menu,'option',label+' ('+choices.length+')').disabled=true;
+  for(const choice of choices){
+    put(menu,'option',choice.label+(choice.path?' · '+choice.path:'')+(choice.side==='before'?' · Before':''));
+  }
+  menu.selectedIndex=0;
+  menu.onchange=()=>{
+    const target=choices[menu.selectedIndex-1];
+    menu.selectedIndex=0;
+    if(target)open(target);
+  };
+}
+function reviewLinks(path,keys,node){
+  const bar=put($('story'),'nav','','relatedViews');
+  bar.setAttribute('aria-label','Related views');
+  const after=node
+    ? [newSide.nodes,newSide.call_targets,structure?.module_graph?.after?.site_nodes].some(index=>index?.[focusKey]===node)
+    : structure?.files?.after?.[path]!=null;
+  const side=after?'after':'before';
+  const calls=keys.filter(k=>newSide.nodes[k]||oldSide.nodes[k]).map(key=>({key,label:method(key),side:newSide.nodes[key]?'after':'before'}));
+  relatedLink(bar,'home','Call map',calls,t=>openMap(t.key));
+  const types=reviewTypes(path,node,side);
+  relatedLink(bar,'typesTab','Types',types,t=>openTypes(t.key,t.side));
+  if(!$('classTab').hidden)relatedLink(bar,'classTab','Class map',types,t=>classBoard.open(t.key,t.side));
+  const mod=node?.structure_module??structure?.files?.[side]?.[path];
+  if(structure?.module_graph?.[side]?.nodes.some(n=>n.id===mod)){
+    relatedLink(bar,'modulesTab','Modules',[{label:mod}],()=>openReviewModule(mod,side));
+  }
+  if(patches.has(path))relatedLink(bar,'openDiff','Code diff',[{label:filename(path)}],()=>showPatch(path,focusKey));
+  if(node){
+    const links=put(bar,'div','','jumpTabs');
+    for(const tab of $('evidence').querySelectorAll('[data-tab]')){
+      const jump=put(links,'button',tab.dataset.tab);
+      jump.onclick=()=>{tab.click();tab.focus({preventScroll:true});tab.scrollIntoView({block:'start',inline:'nearest'})};
+    }
+  }
+  if(!bar.children.length)bar.remove();
+  else $('story').querySelector('.storyTop').after(bar);
+}

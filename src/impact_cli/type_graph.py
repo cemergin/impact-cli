@@ -20,7 +20,7 @@ def declare(unit, name, kind, line, last, content):
 def python_types(unit, tree):
     from .python_lang import dotted
 
-    def visit(node, owner="", scope=""):
+    def visit(node, owner="", scope="", parent_node=None):
         if isinstance(node, ast.ClassDef):
             parent = owner
             owner = ".".join(filter(None, [owner, node.name]))
@@ -40,6 +40,15 @@ def python_types(unit, tree):
                 for d in node.decorator_list
             ):
                 kind = "dataclass"
+            if any(
+                isinstance(stmt, ast.Assign)
+                and any(
+                    isinstance(t, ast.Name) and t.id == "__tablename__"
+                    for t in stmt.targets
+                )
+                for stmt in node.body
+            ):
+                kind = "entity"
             declare(
                 unit, owner, kind, node.lineno, node.end_lineno, ast.dump(node).encode()
             )
@@ -58,18 +67,30 @@ def python_types(unit, tree):
             unit.type_uses.append((scope, dotted(node.func), "constructs", node.lineno))
         for field, value in ast.iter_fields(node):
             if field in ("returns", "annotation") and value:
+                prop = ""
+                if (
+                    isinstance(node, ast.AnnAssign)
+                    and isinstance(parent_node, ast.ClassDef)
+                    and isinstance(node.target, ast.Name)
+                ):
+                    prop = node.target.id
+                relation = "field" if prop else "uses"
                 for t in ast.walk(value):
                     if isinstance(t, (ast.Name, ast.Attribute)):
-                        unit.type_uses.append((scope, dotted(t), "uses", t.lineno))
+                        unit.type_uses.append(
+                            (scope, dotted(t), relation, t.lineno, prop)
+                        )
                     elif (
                         isinstance(t, ast.Constant)
                         and isinstance(t.value, str)
                         and t.value.isidentifier()
                     ):
-                        unit.type_uses.append((scope, t.value, "uses", t.lineno))
+                        unit.type_uses.append(
+                            (scope, t.value, relation, t.lineno, prop)
+                        )
             for child in value if isinstance(value, list) else [value]:
                 if isinstance(child, ast.AST):
-                    visit(child, owner, scope)
+                    visit(child, owner, scope, node)
 
     visit(tree)
 
@@ -83,6 +104,67 @@ KINDS = {
     "type_alias_declaration": "type alias",
     "enum_declaration": "enum",
 }
+
+
+# Read annotation names only from declaration modifiers. A comment, import or
+# annotation argument containing "@Entity" is not a mapping.
+ASSOCIATIONS = {
+    "OneToOne": "one-to-one",
+    "ManyToOne": "many-to-one",
+    "OneToMany": "one-to-many",
+    "ManyToMany": "many-to-many",
+}
+
+
+def annotations(node):
+    for child in node.named_children:
+        if child.type == "modifiers":
+            yield from annotations(child)
+        elif child.type in ("annotation", "decorator"):
+            name = child.text.split(b"(", 1)[0].split(b":")[-1].lstrip(b"@").strip()
+            yield name.split(b".")[-1].decode("utf8", "replace")
+
+
+def field_reference(node):
+    """Identify a declared field, excluding locals, parameters and initializers."""
+    from .syntax import field, text
+
+    parent = node.parent
+    while parent and parent.type in (
+        "type_annotation",
+        "nullable_type",
+        "type_arguments",
+        "type_projection",
+        "user_type",
+        "generic_type",
+        "array_type",
+        "union_type",
+        "parenthesized_type",
+    ):
+        parent = parent.parent
+    if not parent:
+        return None
+    if parent.type in ("public_field_definition", "property_signature"):
+        name = field(parent, "name")
+    elif parent.type in ("variable_declaration", "class_parameter"):
+        name = next((c for c in parent.named_children if c.type == "identifier"), None)
+        if parent.type == "variable_declaration":
+            parent = parent.parent
+            if (
+                parent.type != "property_declaration"
+                or parent.parent.type != "class_body"
+            ):
+                return None
+        elif not any(c.type in ("val", "var") for c in parent.children):
+            return None
+    else:
+        return None
+    if name:
+        kind = next(
+            (ASSOCIATIONS[a] for a in annotations(parent) if a in ASSOCIATIONS), "field"
+        )
+        return kind, text(name)
+    return None
 
 
 def tree_types(unit, caps, funcs, data):
@@ -110,6 +192,10 @@ def tree_types(unit, caps, funcs, data):
                 kind = "enum"
             elif "data" in words:
                 kind = "data " + kind
+        if "Entity" in annotations(n) or (
+            n.parent.type == "export_statement" and "Entity" in annotations(n.parent)
+        ):
+            kind = "entity"
         owners[n.id] = label
         declare(
             unit, label, kind, at(n), n.end_point[0] + 1, b"\0".join(tokens(n, data))
@@ -124,7 +210,10 @@ def tree_types(unit, caps, funcs, data):
         if not owner:
             fn = ancestor(n, funcs)
             owner = fn.label if fn else ""
-        unit.type_uses.append((owner, target, kind, at(n)))
+        prop = field_reference(n) if kind == "uses" and ancestor(n, owners) else None
+        unit.type_uses.append(
+            (owner, target, prop[0] if prop else kind, at(n), prop[1] if prop else "")
+        )
 
     for n in caps.get("user_type", ()):
         target = ".".join(text(c) for c in n.named_children if c.type == "identifier")
@@ -220,7 +309,7 @@ class Types:
 
     def relationships(self):
         for path, u in sorted(self.index.units.items()):
-            for owner, target, kind, line in u.type_uses:
+            for owner, target, kind, line, *field in u.type_uses:
                 key = path + "#" + owner
                 if not target:
                     continue
@@ -230,7 +319,7 @@ class Types:
                 if len(choices) != 1:
                     continue
                 dest = next(iter(choices))
-                if dest == key:
+                if dest == key and not (field and field[0]):
                     continue
                 if key not in self.nodes:
                     key = "usage:" + key
@@ -252,16 +341,21 @@ class Types:
                     and self.nodes[key]["kind"] != "interface"
                 ):
                     kind = "implements"
-                yield key, dest, kind, line
+                yield key, dest, kind, line, field[0] if field else ""
 
-    def slice(self, changed):
+    def slice(self, changed, collect=None):
         seeds = self.nodes.keys() & changed.keys()
-        if not seeds:
+        if not seeds and collect is None:
             return dict(nodes={}, edges=[])
 
         # Keep two directed hops in either direction. A co-consumer of a
         # dependency is not an upstream user of the changed declaration.
-        links = list(self.relationships())
+        links = []
+        for a, b, kind, line, prop in self.relationships():
+            if collect is not None and not a.startswith("usage:"):
+                collect(a, b, kind, line, prop)
+            if a != b and seeds:
+                links.append((a, b, kind, line))
         upstream = seeds | {a for a, b, _, _ in links if b in seeds}
         downstream = seeds | {b for a, b, _, _ in links if a in seeds}
         edges = {edge for edge in links if edge[0] in downstream or edge[1] in upstream}
@@ -275,7 +369,7 @@ class Types:
         )
 
 
-def compare_types(left, right):
+def compare_types(left, right, diagram=None):
     a, b = Types(left), Types(right)
     changes = {}
     for key in sorted(a.nodes.keys() | b.nodes.keys()):
@@ -285,4 +379,12 @@ def compare_types(left, right):
             changes[key] = "removed"
         elif a.nodes[key]["digest"] != b.nodes[key]["digest"]:
             changes[key] = "edited"
-    return dict(changes=changes, before=a.slice(changes), after=b.slice(changes))
+    if diagram is None:
+        return dict(changes=changes, before=a.slice(changes), after=b.slice(changes))
+    from .class_diagram import ClassDiagram
+
+    full = ClassDiagram(a.nodes, b.nodes)
+    before = a.slice(changes, full.before)
+    after = b.slice(changes, full.after)
+    diagram.update(full.export())
+    return dict(changes=changes, before=before, after=after)

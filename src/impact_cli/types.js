@@ -176,6 +176,7 @@ function showType(){
   }
   const row=put(pane,'div','','storyTop');
   put(row,'h2','Type relationships');
+  if(!$('classTab').hidden&&!typeKey.startsWith('usage:'))put(row,'button','Class map ↗','textAction').onclick=()=>classBoard.open(typeKey,typeSide);
   put(row,'span','','spacer');
   const label=put(row,'label','','coverageToggle');
   const check=put(label,'input','');check.type='checkbox';check.checked=includeTestTypes;

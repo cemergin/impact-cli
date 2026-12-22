@@ -505,7 +505,7 @@ def review_ids(data, trees):
     return result
 
 
-def report_files(data, patches=None, *, trees=None, snippets=None):
+def report_files(data, patches=None, *, trees=None, snippets=None, diagram=None):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     files = {"impact.json": (raw + "\n").encode("utf8")}
     charts = {}
@@ -521,7 +521,7 @@ def report_files(data, patches=None, *, trees=None, snippets=None):
         "/*walkthrough.css*/",
         "\n".join(
             Path(__file__).with_name(name).read_text(encoding="utf8")
-            for name in ("walkthrough.css", "navigation.css")
+            for name in ("walkthrough.css", "navigation.css", "class_diagram.css")
         ),
     )
     tpl = tpl.replace("/*REVIEW_IDS*/", json.dumps(review_ids(data, trees)))
@@ -535,6 +535,8 @@ def report_files(data, patches=None, *, trees=None, snippets=None):
         "prompt",
         "navigation",
         "types",
+        "class_layout",
+        "class_diagram",
     ):
         tpl = tpl.replace(
             f"/*{asset}*/",
@@ -553,6 +555,12 @@ def report_files(data, patches=None, *, trees=None, snippets=None):
     tpl = tpl.replace(
         "/*SITE_PREVIEWS*/",
         json.dumps(snippets or {}).replace("<", r"\u003c").replace("/", r"\/"),
+    )
+    tpl = tpl.replace(
+        "/*CLASS_DATA*/",
+        json.dumps(diagram or {}, separators=(",", ":"))
+        .replace("<", r"\u003c")
+        .replace("/", r"\/"),
     )
     maps = {key: layout(data[key]) for key in svgs}
     payload = json.dumps(

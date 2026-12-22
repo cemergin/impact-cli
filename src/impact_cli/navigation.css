@@ -158,3 +158,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
  .typeFlow .outgoing{order:2}
  .typeFlow .linkCopy .viaType{display:block;margin-top:3px;white-space:normal}
 }
+
+.relatedViews,.relatedLink,.jumpTabs{display:flex;align-items:center}
+.relatedViews{gap:4px;flex-wrap:wrap;margin:-3px 0 13px}
+.relatedLink{position:relative}
+.relatedLink svg{position:absolute;left:8px;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;color:#38678d;pointer-events:none}
+#walk .relatedLink button,#walk .relatedLink select,#walk .jumpTabs button{font:600 12px/1.4 var(--ui);color:#25577f;padding:6px 9px 6px 29px;background:#eef4f9;border:0;margin:0;border-radius:6px;cursor:pointer}
+#walk .relatedLink select{field-sizing:content;max-width:155px}
+.jumpTabs{margin-left:auto;gap:2px;flex-wrap:wrap}
+#walk .jumpTabs button{background:transparent;padding:6px 7px;color:#53677a}
+#walk .relatedViews :is(button,select):hover{background:#dfedf8;color:#144b79}
+@media(max-width:680px){.jumpTabs{margin-left:0}.relatedViews{margin-top:0}#walk .relatedViews :is(button,select){min-height:34px}}

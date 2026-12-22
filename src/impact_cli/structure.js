@@ -399,3 +399,10 @@ function initStructure(){
   $('moduleSearch').oninput=showModules;
 
 }
+
+function openReviewModule(id,revision){
+  moduleSide=revision;moduleId=id;selectedEdge=null;moduleTab=null;
+  $('moduleSearch').value='';
+  openModules();
+  $('moduleList').querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'});
+}
