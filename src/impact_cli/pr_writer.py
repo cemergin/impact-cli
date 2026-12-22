@@ -34,15 +34,8 @@ def register(commands, pr):
         action="store_true",
         help="Explicitly override the final draft leak check",
     )
-    hook = commands.add_parser(
-        "hook", help="Manage a local gh shim or post-commit indexer"
-    )
+    hook = commands.add_parser("hook", help="Manage a local gh shim")
     hook.add_argument("action", choices=("install", "uninstall"))
-    hook.add_argument(
-        "--post-commit",
-        action="store_true",
-        help="Manage the Git post-commit indexing hook instead",
-    )
     off = commands.add_parser(
         "off", help="Disable impact hooks for this worktree or repository"
     )

@@ -52,13 +52,11 @@ The default is `off`. With `allowed`, request the card per draft. With `always`,
 impact hook install
 # Run the printed export command in your shell before launching an agent.
 impact hook uninstall
-impact hook install --post-commit
-impact hook uninstall --post-commit
 ```
 
 The first installer creates a worktree-scoped `gh` wrapper under `<git-dir>/impact/bin`. The installer leaves shell startup files unchanged. Agents inherit the wrapper through PATH. Absolute paths to `gh`, aliases and clients with isolated environments can bypass it. The wrapper handles ordinary `gh pr create` calls, compares HEAD to the locally available merge base, checks a supplied body or generates one, then forwards to the original executable. Set `--base` if the local default branch is ambiguous. Fetch updated refs first. Interactive editors, alternate repository targets, generated GitHub bodies and nonlocal heads require manual review. Other GitHub commands pass through.
 
-The separate post-commit hook runs local analysis against the parent commit to refresh the index. Installation refuses to overwrite existing or customized hooks. Reinstalling a managed hook re-enables it and clears both local and repository disable markers.
+Reinstalling a managed hook re-enables it and clears both local and repository disable markers.
 
 ```sh
 IMPACT=0 gh pr create

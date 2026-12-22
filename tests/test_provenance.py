@@ -222,7 +222,7 @@ class Drafts(Fixture):
 class Hooks(Fixture):
     def test_reversible_hooks_in_disposable_checkout(self):
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        args = argparse.Namespace(mode="hook", action="install", post_commit=False)
+        args = argparse.Namespace(mode="hook", action="install")
         with redirect_stdout(io.StringIO()):
             hooks.manage(args, self.repo, self.state)
         script = self.state / "bin" / "gh"
@@ -241,20 +241,11 @@ class Hooks(Fixture):
         args.action = "uninstall"
         hooks.manage(args, self.repo, self.state)
         self.assertFalse(script.exists())
-        args.post_commit = True
+        script.write_text("other wrapper")
         args.action = "install"
-        post = self.repo / ".git/hooks/post-commit"
-        post.parent.mkdir(exist_ok=True)
-        post.write_text("other hook")
         with self.assertRaisesRegex(ValueError, "left unchanged"):
             hooks.manage(args, self.repo, self.state)
-        self.assertEqual(post.read_text(), "other hook")
-        post.unlink()
-        hooks.manage(args, self.repo, self.state)
-        self.assertIn("impact_cli.hooks", post.read_text())
-        args.action = "uninstall"
-        hooks.manage(args, self.repo, self.state)
-        self.assertFalse(post.exists())
+        self.assertEqual(script.read_text(), "other wrapper")
 
     def test_preflight_uses_checked_body_and_blocks_leaks(self):
         with (
