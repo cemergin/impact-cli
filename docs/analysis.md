@@ -8,7 +8,7 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 
 ## Extraction and comparison
 
-1. Read regular files from Git objects. Parse common source extensions using Tree-sitter for JavaScript, TypeScript and Kotlin, and Python's standard AST. Skip common generated, dependency and build directories.
+1. Read regular files from Git objects. Parse common source extensions using Tree-sitter for JavaScript, TypeScript and Kotlin, and Python's standard AST. Skip dependency and generated directories such as `node_modules`, `vendor`, `dist` and `.next`. Folders named `build`, `coverage` or `target` are read, because Git already leaves out ignored output. If yours commits generated files there, list them under `ignore`.
 2. Identify a symbol by relative file path, enclosing class and name, plus parameter types for Kotlin overloads and a suffix for repeated keys. Python fingerprints use AST content. Other adapters hash syntax tokens, skipping comments and formatting between tokens. Separate body and signature hashes identify structural changes.
 3. Resolve a call when one candidate remains under local, import, package or receiver rules. Recognize selected literal HTTP bindings, scheduled annotations and queue conventions. A unique matching message and listener can connect a send to a worker. These conventions can collide. A matching method name anywhere in the repository is insufficient.
 4. Mark new and missing keys `added` and `removed`. Mark changed fingerprints or route names `edited`. Mark otherwise unchanged callers `relinked` when the resolved set of targets or resolution kinds differs. A lost target can reflect a resolution gap. Compare outgoing sets before restricting the graph to the review scope.
@@ -30,6 +30,7 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
 | `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
 | `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
+| `file_notes` | What changed outside methods in each file: named constants, fields and types, imports, setup code, comments only, or the kind of file when Impact does not parse it. |
 | `parse_issues`, `unresolved`, `unmapped` | Files with parser issues, unmatched or external calls in a slice, and changed files with no mapped symbol change. Partial parse results can still contribute edges. |
 
 ### Type relationships

@@ -74,7 +74,7 @@ function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[ke
 function filePrompt(path){
   const p=patches.get(path),owner=structure?.files.after[path]||structure?.files.before[path]||'unmapped';
   const keys=Object.keys(report.changes).filter(k=>oldSide.nodes[k]?.path===path||newSide.nodes[k]?.path===path).sort(keyOrder);
-  return promptMarkdown(['- **File** '+promptText(path)+' · '+promptText(owner)+(p?.added!==undefined?' · +'+p.added+'/−'+p.removed:''),promptList('Changed symbols',keys,40),promptDiff(path)]);
+  return promptMarkdown(['- **File** '+promptText(path)+' · '+promptText(owner)+(p?.added!==undefined?' · +'+p.added+'/−'+p.removed:''),report.file_notes?.[path]?'- **Outside methods** '+promptText(report.file_notes[path]):'',promptList('Changed symbols',keys,40),promptDiff(path)]);
 }
 function modulePrompt(n,edge){
   const g=structure.module_graph[moduleSide];

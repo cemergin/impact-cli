@@ -31,7 +31,7 @@ impact query stale RUN_ID
 | Where is the analysis incomplete? | `gaps` shows ambiguous candidates, unmatched internal or dynamic calls, uncertain targets, parse issues, unmapped files and the depth frontier. Known external calls are omitted. |
 | Which checks could I run? | `tests` reports candidates. `--cmd` returns complete proposed commands only. Inspect them before execution. A suggestion does not attest to a test run. |
 | Is this file often edited? | `history` summarizes the report's Git window, symbol and file churn, and missing co-changes. A null count means no recorded count. Use `impact history` for commit-level detail. |
-| What still needs checking? | `unverified` and `stale RUN_ID` use authenticated local check receipts and matching opt-in evidence. A log entry alone cannot verify a change. Unknown run IDs are errors. |
+| What still needs checking? | `unverified` and `stale RUN_ID` use authenticated local check receipts. Unknown run IDs are errors. |
 
 Graph queries use the proposed side by default. Add `--side before` for removed
 code. An empty path result only describes the selected slice and depth.

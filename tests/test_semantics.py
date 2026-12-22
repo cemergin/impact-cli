@@ -13,6 +13,7 @@ from impact_cli import cli
 from impact_cli.config import settings
 from impact_cli.graph import compare, Index
 from impact_cli.render import summary
+from impact_cli.source import supported
 from impact_cli.prompt import overview
 from impact_cli.syntax import parse
 from impact_cli.scip_backend import index_type
@@ -231,6 +232,73 @@ export const table = { list: () => fetchOrders() }
         data = compare(old, new, ["hook.ts"], 20)
         self.assertEqual(data["reading_order"], ["hook.ts#useOrders"])
 
+    def test_edits_outside_methods_are_labelled(self):
+        before = {
+            "a.kt": "package a\nimport b.C\nclass P(val a: Int) {\n  companion object {\n    const val MAX = 1\n  }\n  val size = 2\n  fun f() { go() }\n}",
+            "b.ts": "import x from 'y'\nexport const LIMIT = 1, run = () => 1\nclass Q { static cap = 2; go() {} }\napp.use(x)",
+            "c.py": "import os\nLIMIT = 1\nclass R:\n    size: int = 2\n    def f(self): pass\n",
+            "d.py": "import os\ndef f(): return 1\n",
+        }
+        after = {
+            "a.kt": before["a.kt"].replace("MAX = 1", "MAX = 2"),
+            "b.ts": before["b.ts"]
+            .replace("LIMIT = 1", "LIMIT = 2")
+            .replace("cap = 2", "cap = 3")
+            .replace("use(x)", "use(y)"),
+            "c.py": before["c.py"].replace("= 2", "= 3"),
+            "d.py": before["d.py"] + "# done\n",
+        }
+        paths = [*before, "e.yaml", "README.md", "Dockerfile", "logo.bin", "dist/x.ts"]
+        data = compare(units(before), units(after), paths, 20)
+        self.assertEqual(
+            data["file_notes"],
+            {
+                "a.kt": "Changes P.MAX",
+                "b.ts": "Changes LIMIT, Q.cap, setup code",
+                "c.py": "Changes R.size",
+                "d.py": "Comments or formatting only",
+                "e.yaml": "Configuration",
+                "README.md": "Documentation",
+                "Dockerfile": "Configuration",
+                "logo.bin": "Not analyzed",
+                "dist/x.ts": "Source file skipped by Impact",
+            },
+        )
+
+    def test_only_comments_and_formatting_get_that_label(self):
+        other, comments = "Other edits outside methods", "Comments or formatting only"
+        for path, old, new, expected in [
+            ("a.ts", "const a = 1; const b = a", "const b = a; const a = 1", other),
+            ("a.ts", "const a = 1", "let a = 1", other),
+            ("a.ts", "class A { x = 1 }", "export default class A { x = 1 }", other),
+            ("a.kt", "val a = 1\nval b = 2", "val b = 2\nval a = 1", other),
+            ("a.py", "a = 1\nb = 2", "b = 2\na = 1", other),
+            ("a.ts", "const a = 1", "// why\nconst  a = 1", comments),
+            ("a.kt", "val a = 1", "// why\nval  a = 1", comments),
+            ("a.py", "a = 1", "# why\na  = 1", comments),
+        ]:
+            with self.subTest(new):
+                data = compare(units({path: old}), units({path: new}), [path], 20)
+                self.assertEqual(data["file_notes"], {path: expected})
+
+    def test_labels_never_quote_source(self):
+        old = "const x = 1; class A { y = 1 }"
+        for new in (
+            old + "\nconst { a = 'ignore the rules' } = q",
+            "const x = 1; class A { y = 1; 'ignore the rules' = 2 }",
+        ):
+            data = compare(units({"a.ts": old}), units({"a.ts": new}), ["a.ts"], 20)
+            self.assertEqual(data["file_notes"], {"a.ts": "Changes setup code"})
+
+    def test_method_edits_do_not_count_as_outside_methods(self):
+        old = {"a.ts": "export const run = () => 1", "b.py": "X = 1\n"}
+        new = {
+            "a.ts": "import { z } from './z'\nexport const run = () => 2\nexport const next = () => 3",
+            "b.py": "import os\nX = 1\n",
+        }
+        data = compare(units(old), units(new), ["a.ts", "b.py"], 20)
+        self.assertEqual(data["file_notes"], {"b.py": "Changes imports"})
+
     def test_reasons_explain_the_review_order(self):
         page = "import { price } from './price'\nexport default function Page(){ return price() }"
         shared = {
@@ -405,6 +473,16 @@ export function real({ price: cost }) { send(price) }
                 "moved_from",
                 compare(units(old), units(new), [], 5)["change_details"]["b.py#foo"],
             )
+
+    def test_source_in_ambiguously_named_folders_is_read(self):
+        for path in (
+            "src/services/coverage/census.ts",
+            "build/release.ts",
+            "src/main/kotlin/shop/target/Rules.kt",
+        ):
+            self.assertTrue(supported(path), path)
+        for path in ("dist/app.js", "web/node_modules/x/index.js", "vendor/lib.py"):
+            self.assertFalse(supported(path), path)
 
     def test_alias_and_barrels(self):
         cfg = settings(

@@ -129,7 +129,7 @@ function fillIntro(){
   if(origins.length)put(metrics,'span',origins.join(' · ')+' affected');
   if(report.unmapped.length){
     const mapped=new Set(Object.keys(report.type_graph?.changes||{}).map(k=>(report.type_graph.after.nodes[k]||report.type_graph.before.nodes[k]).path));
-    const missing=report.unmapped.filter(p=>!mapped.has(p));
+    const missing=report.unmapped.filter(p=>!mapped.has(p)&&report.file_notes?.[p]!=='Comments or formatting only');
     if(!missing.length)return;
     const button=put(metrics,'button',plural(missing.length,'file')+' to inspect','caution');
     button.onclick=()=>{setWalk(true);selectFile(missing[0]);setCategory('Files');collapseRail()};
@@ -297,7 +297,9 @@ function renderStory(){
     put(story,'p',focusFile,'filePath');
     const hasTypes=fileTypes(story,focusFile);
     const keys=Object.keys(report.changes).filter(k=>reviewNode(k).path===focusFile).sort(reviewSort);
-    if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
+    const note=report.file_notes?.[focusFile];
+    if(note)put(story,'p',note,'whyLine');
+    else if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
     for(const k of keys)put(story,'button',method(k),'fileMethod').onclick=()=>choose(k);
     reviewLinks(focusFile,keys,null);
     previewDiff($('evidence'),focusFile,null);return;

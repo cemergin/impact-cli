@@ -388,7 +388,6 @@ def analyze(args, repo, state, repeat=False):
         open_board(out / "board.html")
     result = gate(args, data)
     if args.mode == "pr":
-        pr_writer.enrich(args, repo, state, data)
         draft = pr_writer.write(args, repo, state, data, out) if args.write else None
         if draft is not None:
             status("Draft:", out / "pr.md")
@@ -429,7 +428,7 @@ def run(args):
         return check.run(args, repo, state)
     if args.mode in ("query", "mcp", "install-agent"):
         return query.run(args, repo, state)
-    if args.mode in ("hook", "off", "config", "provenance"):
+    if args.mode in ("hook", "off", "config"):
         return pr_writer.run(args, repo, state)
     if args.mode in ("ui", "certify", "wiki"):
         data, path = query.read_report(state, args.report)

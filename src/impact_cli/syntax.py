@@ -8,6 +8,7 @@ import tree_sitter_javascript
 import tree_sitter_kotlin
 import tree_sitter_typescript
 from .model import Unit, route
+from .outline import tree_outline
 from .type_graph import tree_types
 from .python_lang import parse_python
 from .source import LANG
@@ -648,6 +649,7 @@ def parse_tree(unit, data, queue):
                 unit.default = name
             js_parameters(unit, fn, n)
     tree_types(unit, caps, funcs, data)
+    unit.outline = tree_outline(root, data, funcs)
     if kt:
         kotlin_bindings(unit, caps, classes, funcs)
     else:

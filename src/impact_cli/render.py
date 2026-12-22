@@ -456,10 +456,14 @@ def summary(data, charts, images=None):
             + extra
             + "\n\n</details>"
         )
+    notes = data.get("file_notes", {})
     if data["unmapped"]:
         lines.append(
             f"{len(data['unmapped'])} files without mapped symbol changes, including "
-            + ", ".join("`" + safe(p) + "`" for p in data["unmapped"][:4])
+            + ", ".join(
+                "`" + safe(p) + "`" + (f" ({safe(notes[p])})" if p in notes else "")
+                for p in data["unmapped"][:4]
+            )
             + "."
         )
     from .github import defuse_mentions

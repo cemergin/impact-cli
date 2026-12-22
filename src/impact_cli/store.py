@@ -17,6 +17,7 @@ def parser_id():
         "syntax.py",
         "type_graph.py",
         "python_lang.py",
+        "outline.py",
         "store.py",
     ):
         digest.update((root / path).read_bytes())

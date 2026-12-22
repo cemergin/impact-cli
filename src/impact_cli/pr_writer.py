@@ -1,4 +1,4 @@
-"""Explicit provenance imports, offline PR drafts and an optional writer adapter."""
+"""Offline PR drafts and an optional writer adapter."""
 
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -9,25 +9,11 @@ import shlex
 import subprocess
 
 from . import cache, visuals
-from .provenance import claims, evidence, policy, readers
+from .provenance import claims, evidence, policy
 from .provenance.redact import redact, sanitize, scan
 
 
 def register(commands, pr):
-    source = commands.add_parser(
-        "provenance", help="Join explicit session exports to a saved report"
-    )
-    source.add_argument(
-        "--report", type=Path, help="impact.json or report directory (default latest)"
-    )
-    for parser in (pr, source):
-        parser.add_argument(
-            "--session",
-            metavar="AGENT=FILE",
-            action="append",
-            required=parser is source,
-            help="Local JSON/JSONL export, repeat for more sessions",
-        )
     pr.add_argument(
         "--write",
         action="store_true",
@@ -70,32 +56,12 @@ def register(commands, pr):
     config.add_argument("action", choices=("set",))
     config.add_argument("key", choices=("comic",))
     config.add_argument("value", choices=("off", "allowed", "always"))
-    for parser in (source, hook, config):
+    for parser in (hook, config):
         parser.add_argument("--repo", type=Path, default=Path.cwd())
 
 
 def run(args, repo, state):
-    if args.mode == "provenance":
-        from .query import read_report
-        from .check import receipts
-
-        data, _ = read_report(state, args.report)
-        data["receipts"] = receipts(repo, state, data)
-        enrich(args, repo, state, data)
-        graph = data["provenance"]
-        print(
-            json.dumps(
-                dict(
-                    events=len(graph["events"]),
-                    runs=graph["runs"],
-                    stale=graph["stale"],
-                    unverified=graph["unverified"],
-                    doNotSay=sanitize(data["doNotSay"]),
-                ),
-                sort_keys=True,
-            )
-        )
-    elif args.mode == "config":
+    if args.mode == "config":
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
         cache.replace(state / "comic", args.value.encode())
     else:
@@ -105,22 +71,9 @@ def run(args, repo, state):
     return 0
 
 
-def enrich(args, repo, state, data):
-    if getattr(args, "session", None):
-        events = readers.read_all(args.session, repo)
-        if not events:
-            raise ValueError("Session contains no supported events.")
-        graph = evidence.build(data, events)
-        if not graph["events"]:
-            raise ValueError("No session events match this comparison.")
-        evidence.save(state, data, graph)
-    elif getattr(args, "write", False):
-        graph = evidence.load(state, data) or evidence.build(data, [])
-    else:
-        return data
-    data["provenance"] = graph
+def enrich(data):
+    data["provenance"] = evidence.build(data)
     data["doNotSay"] = claims.do_not_say(data)
-    return data
 
 
 def _code(text):
@@ -184,8 +137,7 @@ def _verification(data):
         )
     for run in graph["runs"][-8:]:
         status = "stale" if run["stale"] else run["status"]
-        source = "signed check" if run["source"] == "receipt" else "session log"
-        lines.append(f"- {_code(run['command'])} ({source}, {status})")
+        lines.append(f"- {_code(run['command'])} (signed check, {status})")
     return "\n".join(lines)
 
 
@@ -279,7 +231,7 @@ def write(args, repo, state, data, out):
     from .query import brief
 
     if "provenance" not in data:
-        enrich(args, repo, state, data)
+        enrich(data)
     rules = data["_policy"] = policy.read(repo)
     command = getattr(args, "writer", None) or os.getenv("IMPACT_WRITER")
     if command:
@@ -295,9 +247,6 @@ def write(args, repo, state, data, out):
             policy=rules,
             runs=graph["runs"][-8:],
             unverified=len(graph["unverified"]),
-            session=[e["text"] for e in graph["events"] if "text" in e][-5:]
-            if getattr(args, "session", None)
-            else [],
         )
         body = _invoke(command, payload)
         if scan(body) and not getattr(args, "allow_leaks", False):
