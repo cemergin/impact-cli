@@ -588,9 +588,9 @@ def execute(
 
         data["receipts"] = receipts(repo, state, data)
     if verb in ("unverified", "stale"):
-        from .provenance.evidence import load
+        from .provenance.evidence import build
 
-        data["provenance"] = load(state, data) or {}
+        data["provenance"] = build(data)
     patches = _patches(path, data) if verb == "fts" else None
     return format_rows(
         verb, rows(data, verb, targets, side, cmd, patches), budget, as_json

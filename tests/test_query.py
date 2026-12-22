@@ -206,7 +206,7 @@ class QueryTests(unittest.TestCase):
         graph = {"stale": {"r1": ["end"]}, "unverified": ["end"]}
         with (
             patch("impact_cli.check.receipts", return_value=[]) as receipts,
-            patch("impact_cli.provenance.evidence.load", return_value=graph),
+            patch("impact_cli.provenance.evidence.build", return_value=graph),
         ):
             self.assertEqual(
                 self.results("stale", "r1"), [{"run": "r1", "edited_after": "end"}]
