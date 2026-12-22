@@ -50,6 +50,7 @@ class Unit:
         self.imports = {}
         self.exports = {}
         self.stars = []
+        self.outline = {}
         self.declarations = []
         self.type_uses = []
         self.types = {}

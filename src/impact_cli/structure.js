@@ -9,7 +9,9 @@ function fileButton(parent,path,flat=false){
   reviewCheckbox(row,path);
   button.title=path;button.setAttribute('aria-current',String(focusFile===path));
   put(button,'strong',filename(path));
-  const meta=put(button,'small',unmappedPaths.has(path)?'No mapped method':'');
+  const meta=put(button,'small','');
+  const note=report.file_notes?.[path]||(unmappedPaths.has(path)?'No mapped method':'');
+  if(note)put(meta,'span',note,'fileNote');
   if(patches.has(path))diffCounts(meta,patches.get(path));
   const paths=structure?.files;
   if(paths&&Object.hasOwn(paths.before,path)&&!Object.hasOwn(paths.after,path))put(meta,'span','Removed','del');

@@ -4,6 +4,7 @@ import builtins
 import posixpath
 import sys
 from .config import stems, label
+from .outline import file_notes
 from .screens import file_routes
 from collections import defaultdict, deque, Counter
 from pathlib import PurePosixPath
@@ -531,6 +532,7 @@ def compare(
         indirect_calls=indirect_calls(deltas, right),
         changed_files=changed,
         unmapped=sorted(set(changed) - mapped),
+        file_notes=file_notes(old, new, changed, mapped),
         indexed_files=len(new),
         languages=dict(sorted(Counter(f.lang for f in new.values()).items())),
         before=slice_graph(left, {k: v for k, v in changes.items() if k in a}, depth),

@@ -38,6 +38,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 - Explore a draggable Class map with repository-wide search, shared interfaces, field references, annotated database associations and revision filters.
 
+- Label edits outside methods in Files, such as `Changes MAX_PETS`, `Configuration` or `Comments or formatting only`. Comment-only files no longer count as files to inspect.
+
 - List the Expo Router screens and Next.js pages, layouts and route handlers that a change can reach. Set `screens = false` under `[presets]` to turn off screens.
 
 - Follow a method definition to a searchable list of callers from either revision and preview the exact source line, including calls in unchanged files.

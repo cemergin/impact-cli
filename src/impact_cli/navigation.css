@@ -169,3 +169,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #walk .jumpTabs button{background:transparent;padding:6px 7px;color:#53677a}
 #walk .relatedViews :is(button,select):hover{background:#dfedf8;color:#144b79}
 @media(max-width:680px){.jumpTabs{margin-left:0}.relatedViews{margin-top:0}#walk .relatedViews :is(button,select){min-height:34px}}
+
+.fileNote{margin-right:8px}

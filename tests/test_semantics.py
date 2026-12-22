@@ -231,6 +231,48 @@ export const table = { list: () => fetchOrders() }
         data = compare(old, new, ["hook.ts"], 20)
         self.assertEqual(data["reading_order"], ["hook.ts#useOrders"])
 
+    def test_edits_outside_methods_are_labelled(self):
+        before = {
+            "a.kt": "package a\nimport b.C\nclass P(val a: Int) {\n  companion object {\n    const val MAX = 1\n  }\n  val size = 2\n  fun f() { go() }\n}",
+            "b.ts": "import x from 'y'\nexport const LIMIT = 1, run = () => 1\nclass Q { static cap = 2; go() {} }\napp.use(x)",
+            "c.py": "import os\nLIMIT = 1\nclass R:\n    size: int = 2\n    def f(self): pass\n",
+            "d.py": "import os\ndef f(): return 1\n",
+        }
+        after = {
+            "a.kt": before["a.kt"].replace("MAX = 1", "MAX = 2"),
+            "b.ts": before["b.ts"]
+            .replace("LIMIT = 1", "LIMIT = 2")
+            .replace("cap = 2", "cap = 3")
+            .replace("use(x)", "use(y)"),
+            "c.py": before["c.py"].replace("= 2", "= 3"),
+            "d.py": before["d.py"] + "# done\n",
+        }
+        paths = [*before, "e.yaml", "README.md", "Dockerfile", "logo.bin", "build/x.ts"]
+        data = compare(units(before), units(after), paths, 20)
+        self.assertEqual(
+            data["file_notes"],
+            {
+                "a.kt": "Changes P.MAX",
+                "b.ts": "Changes LIMIT, Q.cap, setup code",
+                "c.py": "Changes R.size",
+                "d.py": "Comments or formatting only",
+                "e.yaml": "Configuration",
+                "README.md": "Documentation",
+                "Dockerfile": "Configuration",
+                "logo.bin": "Not analyzed",
+                "build/x.ts": "Source file skipped by Impact",
+            },
+        )
+
+    def test_method_edits_do_not_count_as_outside_methods(self):
+        old = {"a.ts": "export const run = () => 1", "b.py": "X = 1\n"}
+        new = {
+            "a.ts": "import { z } from './z'\nexport const run = () => 2\nexport const next = () => 3",
+            "b.py": "import os\nX = 1\n",
+        }
+        data = compare(units(old), units(new), ["a.ts", "b.py"], 20)
+        self.assertEqual(data["file_notes"], {"b.py": "Changes imports"})
+
     def test_reasons_explain_the_review_order(self):
         page = "import { price } from './price'\nexport default function Page(){ return price() }"
         shared = {

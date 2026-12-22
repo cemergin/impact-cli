@@ -30,6 +30,7 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
 | `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
 | `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
+| `file_notes` | What changed outside methods in each file: named constants, fields and types, imports, setup code, comments only, or the kind of file when Impact does not parse it. |
 | `parse_issues`, `unresolved`, `unmapped` | Files with parser issues, unmatched or external calls in a slice, and changed files with no mapped symbol change. Partial parse results can still contribute edges. |
 
 ### Type relationships
