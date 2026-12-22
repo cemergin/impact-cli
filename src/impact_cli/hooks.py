@@ -1,4 +1,4 @@
-"""Reversible opt-in PATH shim and an independent Git post-commit hook."""
+"""Reversible opt-in PATH shim for gh pr create."""
 
 from argparse import Namespace
 import json
@@ -29,13 +29,13 @@ def disabled(repo, state):
     )
 
 
-def _script(state, post):
+def _script(state):
     args = [
         sys.executable,
         "-P",
         "-m",
         "impact_cli.hooks",
-        "post" if post else "gh",
+        "gh",
         str(state),
     ]
     return (
@@ -51,28 +51,10 @@ def manage(args, repo, state):
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         replace(path, b"off\n")
         return
-    if args.post_commit:
-        path = Path(
-            git(
-                repo,
-                "rev-parse",
-                "--path-format=absolute",
-                "--git-path",
-                "hooks/post-commit",
-            )
-            .decode()
-            .strip()
-        )
-        if (
-            path.resolve() != common.resolve() / "hooks" / "post-commit"
-            or path.parent.is_symlink()
-        ):
-            raise ValueError("Refusing to modify custom or symlinked Git hooks.")
-    else:
-        path = state / "bin" / "gh"
-        if path.parent.is_symlink():
-            raise ValueError("Refusing to modify a symlinked hook directory.")
-    content = _script(state, args.post_commit)
+    path = state / "bin" / "gh"
+    if path.parent.is_symlink():
+        raise ValueError("Refusing to modify a symlinked hook directory.")
+    content = _script(state)
     if path.is_symlink() or (
         path.exists() and (not path.is_file() or path.read_bytes() != content)
     ):
@@ -87,9 +69,8 @@ def manage(args, repo, state):
         path.chmod(0o700)
     for marker in flags.values():
         marker.unlink(missing_ok=True)
-    if not args.post_commit:
-        print("Activate for this shell and its coding agents:")
-        print(f'export PATH={shlex.quote(str(path.parent))}:"$PATH"')
+    print("Activate for this shell and its coding agents:")
+    print(f'export PATH={shlex.quote(str(path.parent))}:"$PATH"')
 
 
 def _argument(args, *flags):
@@ -210,20 +191,17 @@ def prepare(repo, state, args):
 
 
 def main(mode, root, *argv):
+    if mode != "gh":
+        return
     state = Path(root)
     args = list(argv)
-    if mode == "gh":
-        paths = [
-            p
-            for p in os.get_exec_path()
-            if Path(p).resolve() != (state / "bin").resolve()
-        ]
-        binary = shutil.which("gh", path=os.pathsep.join(paths))
-        if not binary:
-            raise ValueError("The original gh was not found on PATH.")
-    if mode == "post" or (
-        args[:2] == ["pr", "create"] and not {"--help", "-h"}.intersection(args)
-    ):
+    paths = [
+        p for p in os.get_exec_path() if Path(p).resolve() != (state / "bin").resolve()
+    ]
+    binary = shutil.which("gh", path=os.pathsep.join(paths))
+    if not binary:
+        raise ValueError("The original gh was not found on PATH.")
+    if args[:2] == ["pr", "create"] and not {"--help", "-h"}.intersection(args):
         try:
             repo = Path(
                 git(Path.cwd(), "rev-parse", "--show-toplevel").decode().strip()
@@ -235,20 +213,10 @@ def main(mode, root, *argv):
         except subprocess.CalledProcessError:
             actual = None
         if actual == state and not disabled(repo, state):
-            if mode == "post":
-                try:
-                    base = rev(repo, "HEAD^")
-                except subprocess.CalledProcessError:
-                    base = rev(repo, "HEAD")
-                _analyze(repo, state, base)
-            else:
-                args = prepare(repo, state, args)
-    if mode == "gh":
-        # Multiple activated worktrees may each have a shim on PATH.
-        # Remove this one before forwarding so two shims cannot recurse.
-        os.execve(
-            binary, [binary, *args], {**os.environ, "PATH": os.pathsep.join(paths)}
-        )
+            args = prepare(repo, state, args)
+    # Multiple activated worktrees may each have a shim on PATH.
+    # Remove this one before forwarding so two shims cannot recurse.
+    os.execve(binary, [binary, *args], {**os.environ, "PATH": os.pathsep.join(paths)})
 
 
 if __name__ == "__main__":
