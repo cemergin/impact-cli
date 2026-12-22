@@ -152,6 +152,37 @@ def call_impact(data, index, key):
     return len(callers), delta
 
 
+ENTRY_WORDS = {"http": "route", "screen": "screen", "job": "job", "worker": "queue"}
+
+
+def plural(count, word):
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
+def reasons(info, kinds):
+    """Say in words what the risk score counts, strongest signal first."""
+    found = []
+    if info["contract_changed"]:
+        added = info["change_kind"] == "added"
+        found.append("new entry point" if added else "contract changed")
+    if kinds:
+        found.append(
+            "reaches "
+            + ", ".join(
+                plural(kinds[k], word) for k, word in ENTRY_WORDS.items() if kinds[k]
+            )
+        )
+    if len(info["modules_reaching"]) > 1:
+        found.append("spans " + plural(len(info["modules_reaching"]), "module"))
+    if info["fan_in"]:
+        found.append(plural(info["fan_in"], "direct caller"))
+    if info["call_delta_count"] and info["change_kind"] not in ("added", "removed"):
+        found.append(plural(info["call_delta_count"], "changed call"))
+    if not info["candidate_test"]:
+        found.append("no test found")
+    return found
+
+
 def analyze(data, left, right):
     architecture(data, left, right)
     changes = data["changes"]
@@ -177,7 +208,9 @@ def analyze(data, left, right):
         parents = defaultdict(set)
         for a, b, *_ in side["edges"]:
             parents[b].add(a)
-        entries = Counter(e["path"][0] for e in side["entries"])
+        entries = defaultdict(Counter)
+        for e in side["entries"]:
+            entries[e["path"][0]][e["kind"]] += 1
         for k, node in nodes.items():
             node["ambiguous_candidates"] = {}
             gaps = Counter(g[0] for g in node["gaps"])
@@ -194,7 +227,8 @@ def analyze(data, left, right):
             info = details[k]
             if "risk" not in info:
                 reachable = closure(parents, k)
-                count = sum(entries[r] for r in reachable)
+                kinds = sum((entries[r] for r in reachable if r in entries), Counter())
+                count = sum(kinds.values())
                 modules = {nodes[r]["module"] for r in reachable}
                 tested = any(r in side["test_callers"] for r in reachable)
                 fan_in, delta = call_impact(data, index, k)
@@ -215,6 +249,7 @@ def analyze(data, left, right):
                     call_delta_count=delta,
                     risk=0 if node["test"] else score,
                 )
+                info["reasons"] = [] if node["test"] else reasons(info, kinds)
             node.update(change_kind=info["change_kind"], risk=info["risk"])
             if not node["test"] and (name == "after" or k not in right.symbols):
                 ordered.append(k)

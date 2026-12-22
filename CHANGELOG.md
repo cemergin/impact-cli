@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Changed
 
+- Say why a change ranks high, such as `contract changed · reaches 2 routes · no test found`, instead of showing `Risk 41/100`. The score still sets the order and drives `--max-risk`.
+
 - Rank review targets by contract changes, reach, distinct callers, and changed calls. Newly added helpers no longer automatically count as contract changes. Existing `--max-risk` gates may see different scores.
 - Group inline DOM event arrows with their enclosing functions. Keep their calls and line links.
 - Choose Explain, Review, or Tests when copying a board prompt. Quality drift now explains how to read the metrics and shows CRAP1 to two decimal places.
@@ -14,6 +16,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 - Normalize syntax fingerprints and distinguish body, contract, route, move, rename and resolved-target changes. Unambiguous Kotlin symbols no longer include parameter types in their keys.
 
 ### Fixed
+
+- Read source in folders named `build`, `coverage` or `target`, such as `src/services/coverage/`. Impact used to skip them everywhere. To leave out committed build output, add its folder to `ignore`.
 
 - Count callbacks written inside an object, such as `queryFn: () => load()`, as part of the function around them. They used to appear as separate methods with no callers.
 
@@ -36,6 +40,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 - Explore a draggable Class map with repository-wide search, shared interfaces, field references, annotated database associations and revision filters.
 
+- Label edits outside methods in Files, such as `Changes MAX_PETS`, `Configuration` or `Comments or formatting only`. Comment-only files no longer count as files to inspect.
+
 - List the Expo Router screens and Next.js pages, layouts and route handlers that a change can reach. Set `screens = false` under `[presets]` to turn off screens.
 
 - Follow a method definition to a searchable list of callers from either revision and preview the exact source line, including calls in unchanged files.
@@ -57,7 +63,7 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 - Cache parsed facts in SQLite, watch local changes and compare PR passes. Export a Markdown map and inspect a structural diff or review certificate.
 - Detect new dependencies, boundary violations, cycles and historical co-changes. Run targeted checks with authenticated receipts and configurable CI gates.
 - Query saved reports, use the optional MCP server, set up agents and enrich unresolved calls using an optional SCIP index.
-- Import selected session exports, check evidence and draft PR bodies with local policy and leak checks. Agent and post-commit hooks remain opt-in.
+- Draft PR bodies with local evidence, policy and leak checks. Agent and post-commit hooks remain opt-in.
 - Manage GitHub comment or body regions, preserve human edits and select private attachments or a Mermaid fallback.
 
 - Reuse verified local and PR reports on unchanged runs, with `--refresh` to force reanalysis and `--open` to launch the correct HTML board.

@@ -81,10 +81,7 @@ def overview(data, intent="explain"):
 
 
 def review_signals(detail):
-    if "fan_in" not in detail:
-        return ""
-    callers, delta = detail["fan_in"], detail["call_delta_count"]
-    return f" · {callers} caller{'s' if callers != 1 else ''} · {delta} changed call{'s' if delta != 1 else ''}"
+    return "".join(" · " + reason for reason in detail.get("reasons", []))
 
 
 def overview_body(data):
