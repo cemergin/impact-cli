@@ -59,7 +59,7 @@ function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[ke
   }
   const calls=g.direct_calls?.[key]||g.edges.filter(e=>e[0]===key).map(e=>e.slice(1));
   return promptMarkdown([
-    '- **Symbol** '+promptText(key)+' · '+(n.change_kind||n.change||'context')+' · Risk '+(n.risk||0)+'/100',
+    '- **Symbol** '+promptText(key)+' · '+(n.change_kind||n.change||'context')+(report.change_details?.[key]?' · '+reviewReasons(report.change_details[key]):''),
     '- **Location** '+promptText(n.path)+':'+n.line+'-'+n.last+' · '+promptText(n.structure_module||n.module)+' · '+revision,
     '## Call graph context',promptList('Called by',callers),
     promptList('Calls',calls.map(([b,line])=>b+' (L'+line+')')),
@@ -74,7 +74,7 @@ function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[ke
 function filePrompt(path){
   const p=patches.get(path),owner=structure?.files.after[path]||structure?.files.before[path]||'unmapped';
   const keys=Object.keys(report.changes).filter(k=>oldSide.nodes[k]?.path===path||newSide.nodes[k]?.path===path).sort(keyOrder);
-  return promptMarkdown(['- **File** '+promptText(path)+' · '+promptText(owner)+(p?.added!==undefined?' · +'+p.added+'/−'+p.removed:''),promptList('Changed symbols',keys,40),promptDiff(path)]);
+  return promptMarkdown(['- **File** '+promptText(path)+' · '+promptText(owner)+(p?.added!==undefined?' · +'+p.added+'/−'+p.removed:''),report.file_notes?.[path]?'- **Outside methods** '+promptText(report.file_notes[path]):'',promptList('Changed symbols',keys,40),promptDiff(path)]);
 }
 function modulePrompt(n,edge){
   const g=structure.module_graph[moduleSide];

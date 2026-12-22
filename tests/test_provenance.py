@@ -1,4 +1,4 @@
-"""Small synthetic session exports. No client state or remote services required."""
+"""Check receipts, PR drafts and hooks. No remote services required."""
 
 import argparse
 from contextlib import redirect_stdout
@@ -12,7 +12,7 @@ from unittest.mock import patch
 import subprocess
 
 from impact_cli import hooks, pr_writer, query
-from impact_cli.provenance import claims, evidence, policy, readers, redact
+from impact_cli.provenance import claims, evidence, policy, redact
 
 KEY = "src/a.py#total"
 
@@ -60,120 +60,16 @@ class Fixture(TestCase):
         self.repo.mkdir()
         self.state = self.repo / ".git" / "impact"
         self.out = self.root / "out"
-        self.log = self.root / "synthetic.jsonl"
         self.data = report()
         self.args = argparse.Namespace(
-            write=True, writer=None, session=None, comic=False, allow_leaks=False
+            write=True, writer=None, comic=False, allow_leaks=False
         )
         self.enterContext(
             patch.dict(os.environ, {"IMPACT_WRITER": "", "IMPACT": "1", "GH_REPO": ""})
         )
 
-    def read(self, agent, *rows):
-        self.log.write_text("\n".join(map(json.dumps, rows)))
-        return readers.read(agent, self.log, self.repo)
 
-
-class Adapters(Fixture):
-    def test_all_six_export_shapes(self):
-        for agent, fixture in {
-            "claude": {
-                "message": {
-                    "role": "assistant",
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "name": "Edit",
-                            "input": {"file_path": str(self.repo / "src/a.py")},
-                        }
-                    ],
-                }
-            },
-            "codex": {
-                "type": "response_item",
-                "payload": {
-                    "type": "custom_tool_call",
-                    "name": "apply_patch",
-                    "input": "*** Begin Patch\n*** Update File: src/a.py\n@@\n+foo",
-                },
-            },
-            "cursor": {
-                "bubbles": [
-                    {
-                        "role": "assistant",
-                        "toolCalls": [
-                            {
-                                "function": {
-                                    "name": "edit_file",
-                                    "arguments": json.dumps({"path": "src/a.py"}),
-                                }
-                            }
-                        ],
-                    }
-                ]
-            },
-            "antigravity": {
-                "steps": [
-                    {"type": "CODE_ACTION", "codeAction": {"targetFile": "src/a.py"}}
-                ]
-            },
-            "copilot": {
-                "type": "tool.execution_start",
-                "data": {"toolName": "edit", "arguments": {"path": "src/a.py"}},
-            },
-            "opencode": {
-                "info": {"role": "assistant"},
-                "parts": [
-                    {
-                        "type": "tool",
-                        "tool": "write",
-                        "state": {"input": {"filePath": "src/a.py"}},
-                    }
-                ],
-            },
-        }.items():
-            with self.subTest(agent=agent):
-                events = self.read(agent, fixture)
-                self.assertEqual(events[-1]["kind"], "edit")
-                self.assertEqual(events[-1]["files"], ["src/a.py"])
-
-    def test_result_correlation_with_untrusted_output(self):
-        events = self.read(
-            "codex",
-            {
-                "payload": {
-                    "type": "function_call",
-                    "name": "exec_command",
-                    "call_id": "untrusted",
-                    "arguments": '{"cmd":"python -m pytest"}',
-                }
-            },
-            {
-                "payload": {
-                    "type": "function_call_output",
-                    "call_id": "untrusted",
-                    "output": "Process exited with code 1\nsecret payload",
-                }
-            },
-        )
-        self.assertEqual(events[0]["status"], "failed")
-        self.assertNotIn("secret payload", str(events))
-        self.assertNotIn("untrusted", str(events))
-
-    def test_ignore_unrelated_and_malformed_sessions(self):
-        edits = self.read(
-            "cursor",
-            {"type": "edit", "path": "../src/a.py"},
-            {"type": "edit", "path": "/tmp/src/a.py"},
-            {"type": "edit", "path": "different.py"},
-        )
-        self.assertEqual(evidence.build(self.data, edits)["events"], [])
-        self.log.write_text("bad JSON")
-        with self.assertRaisesRegex(ValueError, "Invalid session"):
-            readers.read("codex", self.log, self.repo)
-        with self.assertRaises(ValueError):
-            readers.read_all(["unknown=ignored"], self.repo)
-
+class Receipts(Fixture):
     def test_private_material_never_serialized(self):
         env = {"USER": "exampleperson", "MY_API_KEY": "some-private-string"}
         secrets = [
@@ -197,34 +93,6 @@ class Adapters(Fixture):
             self.assertNotIn(secret, clean)
         self.assertEqual(redact.scan(clean, env), [])
 
-    def test_edit_after_run_is_stale_and_queryable(self):
-        events = self.read(
-            "codex",
-            dict(type="user_message", message="Fix total API_KEY=an_unpublished_value"),
-            dict(type="plan", text="Check the branch"),
-            dict(type="decision", text="Preserve rounding"),
-            dict(type="edit", path="src/a.py", line=2),
-            dict(type="run", command="pytest", exit_code=0),
-            dict(type="edit", path="src/a.py", line=2),
-        )
-        graph = evidence.build(self.data, events)
-        self.assertEqual(graph["stale"], {"codex-0-5": [KEY]})
-        self.assertEqual(graph["unverified"], [KEY])
-        self.assertTrue(
-            {"motivates", "in", "edits", "impacts", "edited_after"}
-            <= {e[1] for e in graph["edges"]}
-        )
-        evidence.save(self.state, self.data, graph)
-        self.assertNotIn(
-            b"an_unpublished_value", (self.state / "graph.sqlite3").read_bytes()
-        )
-        self.assertEqual(evidence.load(self.state, self.data), graph)
-        self.assertIsNone(evidence.load(self.state, {**self.data, "head": "other"}))
-        path = self.root / "impact.json"
-        path.write_text(json.dumps(self.data))
-        self.assertIn(KEY, query.execute(self.state, path, "stale", ["codex-0-5"]))
-        self.assertIn(KEY, query.execute(self.state, path, "unverified"))
-
     def test_receipts_are_scoped_and_stale_results_do_not_verify(self):
         self.data["changed_files"].append("other.py")
         receipt = dict(
@@ -237,18 +105,18 @@ class Adapters(Fixture):
             covers=["src/a.py"],
         )
         self.data["receipts"] = [receipt]
-        self.assertEqual(evidence.build(self.data, [])["unverified"], ["other.py"])
+        self.assertEqual(evidence.build(self.data)["unverified"], ["other.py"])
         self.data["receipts"].append(
             dict(receipt, id="b", command="pytest second", status="failed")
         )
-        self.assertIn(KEY, evidence.build(self.data, [])["unverified"])
+        self.assertIn(KEY, evidence.build(self.data)["unverified"])
         self.data["receipts"].pop()
-        events = self.read("opencode", dict(type="edit", path="src/a.py", timestamp=20))
-        self.assertEqual(evidence.build(self.data, events)["stale"], {"a": [KEY]})
         receipt["stale"] = True
-        self.assertIn(KEY, evidence.build(self.data, [])["unverified"])
+        graph = evidence.build(self.data)
+        self.assertEqual(graph["stale"], {"a": [KEY]})
+        self.assertIn(KEY, graph["unverified"])
         receipt["covers"] = []
-        self.assertIn(KEY, evidence.build(self.data, [])["unverified"])
+        self.assertIn(KEY, evidence.build(self.data)["unverified"])
 
 
 class Drafts(Fixture):
@@ -272,15 +140,10 @@ class Drafts(Fixture):
         self.assertIn("total", " ".join(claims.do_not_say(self.data)))
         self.assertNotIn("return 5", str(self.data["hunks"]))
 
-    def test_no_session_reads_or_writer_calls_by_default(self):
-        with (
-            patch.object(readers, "read_all") as read,
-            patch.object(pr_writer, "_invoke") as writer,
-        ):
+    def test_no_writer_calls_by_default(self):
+        with patch.object(pr_writer, "_invoke") as writer:
             pr_writer.write(self.args, self.repo, self.state, self.data, self.out)
-            read.assert_not_called()
             writer.assert_not_called()
-        self.assertFalse((self.state / "graph.sqlite3").exists())
 
     def test_policy_template_default_draft_and_media(self):
         (self.repo / ".github").mkdir()
@@ -301,7 +164,7 @@ class Drafts(Fixture):
         self.assertTrue(policy.violations("![a](url)", policy.read(self.repo)))
 
     def test_gate_override_does_not_allow_claims(self):
-        pr_writer.enrich(self.args, self.repo, self.state, self.data)
+        pr_writer.enrich(self.data)
         self.data["_policy"] = policy.read(self.repo)
         text = "Entry points updated. Tests pending. ghp_123456789abcdef"
         with self.assertRaisesRegex(ValueError, "leak"):
@@ -312,12 +175,16 @@ class Drafts(Fixture):
             pr_writer.check_publish(self.args, self.data, text + " All tests pass.")
 
     def test_adapter_gets_redacted_payload_and_one_edit(self):
-        self.read(
-            "codex",
-            dict(type="request", text="Fix the issue for /Users/alice/HIDDEN"),
-            dict(type="edit", path="src/a.py"),
-        )
-        self.args.session = ["codex=" + str(self.log)]
+        self.data["receipts"] = [
+            dict(
+                id="a",
+                timestamp=1,
+                command="pytest /Users/alice/HIDDEN",
+                status="passed",
+                stale=False,
+                blobs={"src/a.py": "1"},
+            )
+        ]
         self.args.writer = "writer --json"
         self.state.mkdir(parents=True)
         (self.state / "comic").write_text("always")
@@ -413,7 +280,7 @@ class Hooks(Fixture):
 
 
 class Integration(Fixture):
-    def test_pr_write_import_replay_and_publish_gate(self):
+    def test_pr_write_and_publish_gate(self):
         from impact_cli import cli, github
 
         def git(*args):
@@ -438,12 +305,15 @@ class Integration(Fixture):
                 "fixture",
             )
             revisions.append(git("rev-parse", "HEAD"))
-        self.read(
-            "codex",
-            dict(type="request", text="Keep API_KEY=private-content private"),
-            dict(type="run", command="pytest", exit_code=0),
-            dict(type="edit", path="src/a.py"),
+        receipt = dict(
+            id="r1",
+            timestamp=1,
+            command="pytest API_KEY=private-content",
+            status="passed",
+            stale=True,
+            blobs={"src/a.py": "1"},
         )
+        self.enterContext(patch("impact_cli.check.receipts", return_value=[receipt]))
         self.enterContext(
             patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.root / "cache")})
         )
@@ -455,13 +325,12 @@ class Integration(Fixture):
         )
         self.enterContext(redirect_stdout(io.StringIO()))
         args = ["pr", "42", "--repo", str(self.repo), "--write"]
-        cli.main([*args, "--session", "codex=" + str(self.log)])
+        cli.main(args)
         publish.assert_not_called()
         out = self.state / "pr-42"
         draft = (out / "pr.md").read_text()
         self.assertIn("stale", draft)
         self.assertNotIn("private-content", draft)
-        self.assertNotIn("private-content", (out / "impact.json").read_text())
         self.assertNotIn("provenance", json.loads((out / "impact.json").read_bytes()))
         cli.main([*args, "--post"])
         self.assertEqual(publish.call_args.kwargs["draft"], draft)
@@ -471,33 +340,6 @@ class Integration(Fixture):
         ):
             cli.main([*args, "--post", "--writer", "fixture"])
         self.assertEqual(publish.call_count, 1)
-        cli.main(
-            [
-                "provenance",
-                "--repo",
-                str(self.repo),
-                "--session",
-                "codex=" + str(self.log),
-            ]
-        )
         self.assertIn(
-            KEY, query.execute(self.state, None, "stale", ["codex-0-2"], repo=self.repo)
+            KEY, query.execute(self.state, None, "stale", ["r1"], repo=self.repo)
         )
-
-    def test_unmatched_tool_output_is_not_a_request(self):
-        for kind in ("tool_result", "function_call_output", "reasoning"):
-            with self.subTest(kind=kind):
-                self.assertEqual(
-                    self.read(
-                        "claude",
-                        {
-                            "message": {
-                                "role": "user",
-                                "content": [
-                                    {"type": kind, "content": "unrelated content"}
-                                ],
-                            }
-                        },
-                    ),
-                    [],
-                )

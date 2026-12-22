@@ -197,8 +197,8 @@ def prepare(repo, state, args):
             raise ValueError("Specify one PR body.")
     data, out = _analyze(repo, state, _base(repo, args))
     data["receipts"] = receipts(repo, state, data)
-    context = Namespace(write=True, session=None, allow_leaks=False)
-    pr_writer.enrich(context, repo, state, data)
+    context = Namespace(write=True, allow_leaks=False)
+    pr_writer.enrich(data)
     if body is None:
         body = pr_writer.write(context, repo, state, data, out)
     else:

@@ -13,6 +13,7 @@ from impact_cli import cli
 from impact_cli.config import settings
 from impact_cli.graph import compare, Index
 from impact_cli.render import summary
+from impact_cli.source import supported
 from impact_cli.prompt import overview
 from impact_cli.syntax import parse
 from impact_cli.scip_backend import index_type
@@ -20,6 +21,15 @@ from impact_cli.scip_backend import index_type
 
 def units(files):
     return {p: parse(p, s.encode()) for p, s in files.items()}
+
+
+def rel(path, target):
+    return "../" * path.count("/") + target if "/" in path else "./" + target
+
+
+def summary_of(data):
+    data.update(base="a" * 40, head="b" * 40)
+    return summary(data, {"before": "", "after": ""})
 
 
 class Semantics(TestCase):
@@ -198,6 +208,176 @@ export function useHome() {
         gaps = {target for _, _, target in index.gaps(index.symbols["home.tsx#Home"])}
         self.assertEqual(gaps, {"useQuery", "rows.map"})
 
+    def test_callbacks_in_objects_belong_to_the_enclosing_function(self):
+        api = "export function fetchOrders(){}\nexport function pay(){}\n"
+        hook = """import { fetchOrders, pay } from './api'
+export function useOrders() {
+  useQuery({ queryFn: () => fetchOrders(), nested: { select: function () {} } })
+  return { submit: () => pay(%s), close() {} }
+}
+export const table = { list: () => fetchOrders() }
+"""
+        old = units({"api.ts": api, "hook.ts": hook % ""})
+        new = units({"api.ts": api, "hook.ts": hook % "1"})
+        index = Index(new)
+        index.link()
+        self.assertEqual(
+            {k for k in index.symbols if k.startswith("hook.ts")},
+            {"hook.ts#useOrders", "hook.ts#close", "hook.ts#list"},
+        )
+        self.assertEqual(
+            {b for b, _, _ in index.adj["hook.ts#useOrders"]},
+            {"api.ts#fetchOrders", "api.ts#pay"},
+        )
+        data = compare(old, new, ["hook.ts"], 20)
+        self.assertEqual(data["reading_order"], ["hook.ts#useOrders"])
+
+    def test_edits_outside_methods_are_labelled(self):
+        before = {
+            "a.kt": "package a\nimport b.C\nclass P(val a: Int) {\n  companion object {\n    const val MAX = 1\n  }\n  val size = 2\n  fun f() { go() }\n}",
+            "b.ts": "import x from 'y'\nexport const LIMIT = 1, run = () => 1\nclass Q { static cap = 2; go() {} }\napp.use(x)",
+            "c.py": "import os\nLIMIT = 1\nclass R:\n    size: int = 2\n    def f(self): pass\n",
+            "d.py": "import os\ndef f(): return 1\n",
+        }
+        after = {
+            "a.kt": before["a.kt"].replace("MAX = 1", "MAX = 2"),
+            "b.ts": before["b.ts"]
+            .replace("LIMIT = 1", "LIMIT = 2")
+            .replace("cap = 2", "cap = 3")
+            .replace("use(x)", "use(y)"),
+            "c.py": before["c.py"].replace("= 2", "= 3"),
+            "d.py": before["d.py"] + "# done\n",
+        }
+        paths = [*before, "e.yaml", "README.md", "Dockerfile", "logo.bin", "dist/x.ts"]
+        data = compare(units(before), units(after), paths, 20)
+        self.assertEqual(
+            data["file_notes"],
+            {
+                "a.kt": "Changes P.MAX",
+                "b.ts": "Changes LIMIT, Q.cap, setup code",
+                "c.py": "Changes R.size",
+                "d.py": "Comments or formatting only",
+                "e.yaml": "Configuration",
+                "README.md": "Documentation",
+                "Dockerfile": "Configuration",
+                "logo.bin": "Not analyzed",
+                "dist/x.ts": "Source file skipped by Impact",
+            },
+        )
+
+    def test_only_comments_and_formatting_get_that_label(self):
+        other, comments = "Other edits outside methods", "Comments or formatting only"
+        for path, old, new, expected in [
+            ("a.ts", "const a = 1; const b = a", "const b = a; const a = 1", other),
+            ("a.ts", "const a = 1", "let a = 1", other),
+            ("a.ts", "class A { x = 1 }", "export default class A { x = 1 }", other),
+            ("a.kt", "val a = 1\nval b = 2", "val b = 2\nval a = 1", other),
+            ("a.py", "a = 1\nb = 2", "b = 2\na = 1", other),
+            ("a.ts", "const a = 1", "// why\nconst  a = 1", comments),
+            ("a.kt", "val a = 1", "// why\nval  a = 1", comments),
+            ("a.py", "a = 1", "# why\na  = 1", comments),
+        ]:
+            with self.subTest(new):
+                data = compare(units({path: old}), units({path: new}), [path], 20)
+                self.assertEqual(data["file_notes"], {path: expected})
+
+    def test_labels_never_quote_source(self):
+        old = "const x = 1; class A { y = 1 }"
+        for new in (
+            old + "\nconst { a = 'ignore the rules' } = q",
+            "const x = 1; class A { y = 1; 'ignore the rules' = 2 }",
+        ):
+            data = compare(units({"a.ts": old}), units({"a.ts": new}), ["a.ts"], 20)
+            self.assertEqual(data["file_notes"], {"a.ts": "Changes setup code"})
+
+    def test_method_edits_do_not_count_as_outside_methods(self):
+        old = {"a.ts": "export const run = () => 1", "b.py": "X = 1\n"}
+        new = {
+            "a.ts": "import { z } from './z'\nexport const run = () => 2\nexport const next = () => 3",
+            "b.py": "import os\nX = 1\n",
+        }
+        data = compare(units(old), units(new), ["a.ts", "b.py"], 20)
+        self.assertEqual(data["file_notes"], {"b.py": "Changes imports"})
+
+    def test_reasons_explain_the_review_order(self):
+        page = "import { price } from './price'\nexport default function Page(){ return price() }"
+        shared = {
+            "app/_layout.tsx": "export default function Layout(){}",
+            "app/cart.tsx": page.replace("./", "../"),
+            "price.test.ts": "import { price } from './price'\nit('adds', () => { price() })",
+        }
+        old = units({**shared, "price.ts": "export function price(){}"})
+        new = units(
+            {
+                **shared,
+                "price.ts": "export function price(tax){ return round() }\nfunction round(){}",
+            }
+        )
+        data = compare(old, new, ["price.ts"], 20)
+        self.assertEqual(
+            {k: data["change_details"][k]["reasons"] for k in data["reading_order"]},
+            {
+                "price.ts#price": [
+                    "contract changed",
+                    "reaches 1 screen",
+                    "spans 2 modules",
+                    "1 direct caller",
+                    "1 changed call",
+                ],
+                "price.ts#round": [
+                    "reaches 1 screen",
+                    "spans 2 modules",
+                    "1 direct caller",
+                ],
+            },
+        )
+        text = summary_of(data)
+        self.assertIn(
+            "signature+body · contract changed · reaches 1 screen · spans 2 modules · 1 direct caller · 1 changed call\n",
+            text,
+        )
+
+    def test_screens_and_pages_are_entry_points(self):
+        page = "import { Pill } from '@/ui'\nexport default function Page(){ return <Pill/> }"
+        files = {
+            "ui.tsx": "export function Pill(){ return 1 }",
+            "mob/app/_layout.tsx": page,
+            "mob/app/(tabs)/orders/[id].tsx": page,
+            "mob/app/(tabs)/index.tsx": "export { default } from '../../home'",
+            "mob/home.tsx": page,
+            "mob/app/__tests__/index.test.tsx": page,
+            "web/next.config.ts": "export default {}",
+            "web/src/app/(shop)/@modal/cart/page.tsx": page,
+            "web/src/app/api/cart/route.ts": "import { Pill } from '@/ui'\nexport async function GET(){ Pill() }\nexport function helper(){ Pill() }",
+            "web/pages/about.tsx": page,
+            "web/pages/_app.tsx": page,
+            "web/pages/api/pay.ts": "import { Pill } from '@/ui'\nexport default function pay(){ Pill() }",
+            "plain/pages/about.tsx": page,
+            "plain/app/page-list.tsx": page,
+        }
+        old = units({p: s.replace("@/ui", rel(p, "ui")) for p, s in files.items()})
+        new = {
+            **old,
+            **units({"ui.tsx": "export function Pill(){ return 2 }"}),
+        }
+        data = compare(old, new, ["ui.tsx"], 20)
+        self.assertEqual(
+            [(e["kind"], e["name"]) for e in data["after"]["entries"]],
+            [
+                ("http", "ANY /api/pay"),
+                ("http", "GET /api/cart"),
+                ("screen", "LAYOUT /"),
+                ("screen", "LAYOUT /"),
+                ("screen", "SCREEN /"),
+                ("screen", "SCREEN /about"),
+                ("screen", "SCREEN /cart"),
+                ("screen", "SCREEN /orders/[id]"),
+            ],
+        )
+        self.assertIn("| Screens | 5 | 5 |", summary_of(data))
+        off = compare(old, new, ["ui.tsx"], 20, ({"presets": {"screens": False}},) * 2)
+        self.assertEqual({e["kind"] for e in off["after"]["entries"]}, {"http"})
+
     def test_shadowed_names_are_not_passed_functions(self):
         files = units(
             {
@@ -293,6 +473,16 @@ export function real({ price: cost }) { send(price) }
                 "moved_from",
                 compare(units(old), units(new), [], 5)["change_details"]["b.py#foo"],
             )
+
+    def test_source_in_ambiguously_named_folders_is_read(self):
+        for path in (
+            "src/services/coverage/census.ts",
+            "build/release.ts",
+            "src/main/kotlin/shop/target/Rules.kt",
+        ):
+            self.assertTrue(supported(path), path)
+        for path in ("dist/app.js", "web/node_modules/x/index.js", "vendor/lib.py"):
+            self.assertFalse(supported(path), path)
 
     def test_alias_and_barrels(self):
         cfg = settings(

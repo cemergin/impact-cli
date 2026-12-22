@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #focusPane,#typeDetail,#moduleDetail{padding:19px clamp(16px,2vw,36px) 40px}
 .storyTop{margin-bottom:13px;gap:9px}
 .storyTop h2{font-size:16px;font-weight:700;letter-spacing:-.35px}
-.storyTop .riskTag{font:600 11px var(--code);border-left:1px solid #d6dfe7;padding:1px 3px 1px 11px;color:#58697a}
+.whyLine{margin:0 0 12px;font-size:13px;color:#58697a}.whyLine::first-letter{text-transform:uppercase}
 #walk .textAction,#walk .moreLinks,#walk .redirectNote button,#walk .openFullDiff,#walk .scopeTag,.qualityDrift summary,#walk .qualityBody .textAction{color:#175a91}
 #walk .refAction{font-size:12px;padding:4px 8px;font-weight:650;border:1px solid #cfdfe9;color:#1b5f98}
 #walk .refAction:hover,.traceToggle:hover{background:#e7f2fd}
@@ -169,3 +169,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 #walk .jumpTabs button{background:transparent;padding:6px 7px;color:#53677a}
 #walk .relatedViews :is(button,select):hover{background:#dfedf8;color:#144b79}
 @media(max-width:680px){.jumpTabs{margin-left:0}.relatedViews{margin-top:0}#walk .relatedViews :is(button,select){min-height:34px}}
+
+.fileNote{margin-right:8px}

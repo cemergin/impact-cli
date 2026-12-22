@@ -238,9 +238,8 @@ def certificate(data):
         d = details[k]
         node = data["after"]["nodes"].get(k) or data["before"]["nodes"][k]
         lines.append(
-            f"- [ ] `{safe(node['label'])}` · {d['change_kind']} · risk {d['risk']} · {d['entries_reaching']} bindings"
+            f"- [ ] `{safe(node['label'])}` · {d['change_kind']}"
             + prompt.review_signals(d)
-            + (" · check coverage" if not d["candidate_test"] else "")
         )
     structure = data.get("structure")
     if structure and len(data["changed_files"]) >= 2:
@@ -329,6 +328,7 @@ def summary(data, charts, images=None):
             f"\n| {title} | {sum(k == kind for k, _ in old)} | {sum(k == kind for k, _ in new)} |"
             for kind, title in [
                 ("http", "HTTP routes"),
+                ("screen", "Screens"),
                 ("job", "Scheduled jobs"),
                 ("worker", "Queue listeners"),
             ]
@@ -456,10 +456,14 @@ def summary(data, charts, images=None):
             + extra
             + "\n\n</details>"
         )
+    notes = data.get("file_notes", {})
     if data["unmapped"]:
         lines.append(
             f"{len(data['unmapped'])} files without mapped symbol changes, including "
-            + ", ".join("`" + safe(p) + "`" for p in data["unmapped"][:4])
+            + ", ".join(
+                "`" + safe(p) + "`" + (f" ({safe(notes[p])})" if p in notes else "")
+                for p in data["unmapped"][:4]
+            )
             + "."
         )
     from .github import defuse_mentions

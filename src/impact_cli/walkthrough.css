@@ -103,6 +103,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{o
 .entryRow>summary:hover,.step:hover{background:#f9faff}
 .entryName{font:12px/1.5 var(--code);overflow-wrap:anywhere;flex:1}
 .entryRow .verb{font-size:10px;font-weight:650;min-width:50px;color:#23699f;background:#e9f3fc;text-align:center;border-radius:5px;padding:3px 6px}
+.verb.screen{color:#1b7552;background:#e3f6ee}
 .verb.job{color:#754bb7;background:#f0eafd}
 .verb.worker{color:#9c5a16;background:#fef1db}
 .entryRow[open]>summary .chev{transform:rotate(90deg)}

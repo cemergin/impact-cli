@@ -122,14 +122,14 @@ function fillIntro(){
   if(groups.Tests.length)put(metrics,'span',plural(groups.Tests.length,'test change'));
   const bindings=new Map();
   for(const e of [...oldSide.entries,...newSide.entries])bindings.set(JSON.stringify([e.name,e.kind,e.path[0]]),e);
-  const origins=[['http','route'],['job','job'],['worker','queue']].map(([kind,label])=>{
+  const origins=[['http','route'],['screen','screen'],['job','job'],['worker','queue']].map(([kind,label])=>{
     const n=[...bindings.values()].filter(e=>e.kind===kind).length;
     return n?plural(n,label):'';
   }).filter(Boolean);
   if(origins.length)put(metrics,'span',origins.join(' · ')+' affected');
   if(report.unmapped.length){
     const mapped=new Set(Object.keys(report.type_graph?.changes||{}).map(k=>(report.type_graph.after.nodes[k]||report.type_graph.before.nodes[k]).path));
-    const missing=report.unmapped.filter(p=>!mapped.has(p));
+    const missing=report.unmapped.filter(p=>!mapped.has(p)&&report.file_notes?.[p]!=='Comments or formatting only');
     if(!missing.length)return;
     const button=put(metrics,'button',plural(missing.length,'file')+' to inspect','caution');
     button.onclick=()=>{setWalk(true);selectFile(missing[0]);setCategory('Files');collapseRail()};
@@ -297,7 +297,9 @@ function renderStory(){
     put(story,'p',focusFile,'filePath');
     const hasTypes=fileTypes(story,focusFile);
     const keys=Object.keys(report.changes).filter(k=>reviewNode(k).path===focusFile).sort(reviewSort);
-    if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
+    const note=report.file_notes?.[focusFile];
+    if(note)put(story,'p',note,'whyLine');
+    else if(!keys.length&&!hasTypes)put(story,'p','No method change was mapped here. Inspect the file for edits to fields, configuration or setup code.','emptyText');
     for(const k of keys)put(story,'button',method(k),'fileMethod').onclick=()=>choose(k);
     reviewLinks(focusFile,keys,null);
     previewDiff($('evidence'),focusFile,null);return;
@@ -305,7 +307,6 @@ function renderStory(){
   const n=reviewNode(focusKey),ins=compareLinks(focusKey,'incoming'),outs=compareLinks(focusKey,'outgoing');
   const row=storyTop(filename(n.path));
   row.querySelector('h2').title=n.path;
-  if(n.risk!=null&&!n.test)put(row,'span','Risk '+n.risk+'/100','riskTag');
   const refs=(newSide.references?.[focusKey]||oldSide.references?.[focusKey]);
   if(refs)bindReferences(put(row,'button',plural(refs.length,'reference'),'refAction'),focusKey,newSide.references?.[focusKey]?'after':'before');
   const links=[...ins,...outs];
@@ -315,6 +316,8 @@ function renderStory(){
   }
   put(row,'span','','spacer');
   reviewCheckbox(row,n.path,true);promptButton(row,()=>symbolPrompt(focusKey));
+  const detail=report.change_details?.[focusKey];
+  if(detail&&!n.test)put(story,'p',(changeName[detail.change_kind]||detail.change_kind)+' · '+reviewReasons(detail),'whyLine');
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
   for(const [target,middle] of via.slice(0,3)){
     const note=put(story,'div','','redirectNote');
@@ -360,7 +363,7 @@ function renderPath(panel,entry){
 }
 function showEntries(panel,paths){
   if(!paths.length){
-    put(panel,'p','No HTTP route, job or queue was linked to this method within the search depth. Check callers and unresolved calls in the map.','emptyText');
+    put(panel,'p','No route, screen, job or queue was linked to this method within the search depth. Check callers and unresolved calls in the map.','emptyText');
   }
   for(const e of paths){
     const details=put(panel,'details','','entryRow');
@@ -402,7 +405,7 @@ function evidenceTabs(node,reach){
     }
     if(label==='Review notes'){
       const d=report.change_details?.[focusKey];
-      if(d)put(panel,'p','Risk '+d.risk+'/100 · '+(d.contract_changed?'Contract changed':'No contract change detected')+' · '+reachingModules(focusKey).join(', '),'note');
+      if(d)put(panel,'p','Review order score '+d.risk+'/100 · '+reachingModules(focusKey).join(', '),'note');
       if(d?.moved_from)put(panel,'p','Previously '+d.moved_from,'note');
       const warnings=(report.boundary_violations||[]).length+(report.new_cycles||[]).length;
       if(warnings)put(panel,'button',plural(warnings,'architecture warning')+' · Open map','textAction').onclick=()=>openMap();
