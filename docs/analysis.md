@@ -72,6 +72,8 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 | `fan_in` | 2 per distinct direct production caller up to 10. Excludes self-calls and uses the full index, independent of display depth. |
 | `call_delta_count` | 2 per gained or lost outgoing link for existing symbols, 1 per outgoing link on an added or removed symbol, up to 10. Multiple sites with the same target and resolution kind count once. |
 
+The board, PR comment and copied prompts show these signals in words, such as `contract changed · reaches 2 routes · no test found`. `change_details` lists them as `reasons`. The number sets the reading order and drives `--max-risk`.
+
 The score is capped at 100. Tests score zero. The report uses the highest individual score, including removals. Candidate test links describe static reachability. `impact check` is a separate execution step.
 
 For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. The same applies to functions written as object values inside an indexed function, such as `useQuery({ queryFn: () => load() })` or `return { submit: () => save() }`. This represents possible behavior after the event fires or the callback runs. Top-level handlers, named declarations, and unrelated properties retain their own symbols.

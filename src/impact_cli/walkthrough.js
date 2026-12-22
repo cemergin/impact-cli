@@ -305,7 +305,6 @@ function renderStory(){
   const n=reviewNode(focusKey),ins=compareLinks(focusKey,'incoming'),outs=compareLinks(focusKey,'outgoing');
   const row=storyTop(filename(n.path));
   row.querySelector('h2').title=n.path;
-  if(n.risk!=null&&!n.test)put(row,'span','Risk '+n.risk+'/100','riskTag');
   const refs=(newSide.references?.[focusKey]||oldSide.references?.[focusKey]);
   if(refs)bindReferences(put(row,'button',plural(refs.length,'reference'),'refAction'),focusKey,newSide.references?.[focusKey]?'after':'before');
   const links=[...ins,...outs];
@@ -315,6 +314,8 @@ function renderStory(){
   }
   put(row,'span','','spacer');
   reviewCheckbox(row,n.path,true);promptButton(row,()=>symbolPrompt(focusKey));
+  const detail=report.change_details?.[focusKey];
+  if(detail&&!n.test)put(story,'p',(changeName[detail.change_kind]||detail.change_kind)+' · '+reviewReasons(detail),'whyLine');
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
   for(const [target,middle] of via.slice(0,3)){
     const note=put(story,'div','','redirectNote');
@@ -402,7 +403,7 @@ function evidenceTabs(node,reach){
     }
     if(label==='Review notes'){
       const d=report.change_details?.[focusKey];
-      if(d)put(panel,'p','Risk '+d.risk+'/100 · '+(d.contract_changed?'Contract changed':'No contract change detected')+' · '+reachingModules(focusKey).join(', '),'note');
+      if(d)put(panel,'p','Review order score '+d.risk+'/100 · '+reachingModules(focusKey).join(', '),'note');
       if(d?.moved_from)put(panel,'p','Previously '+d.moved_from,'note');
       const warnings=(report.boundary_violations||[]).length+(report.new_cycles||[]).length;
       if(warnings)put(panel,'button',plural(warnings,'architecture warning')+' · Open map','textAction').onclick=()=>openMap();

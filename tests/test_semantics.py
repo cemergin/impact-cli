@@ -231,6 +231,44 @@ export const table = { list: () => fetchOrders() }
         data = compare(old, new, ["hook.ts"], 20)
         self.assertEqual(data["reading_order"], ["hook.ts#useOrders"])
 
+    def test_reasons_explain_the_review_order(self):
+        page = "import { price } from './price'\nexport default function Page(){ return price() }"
+        shared = {
+            "app/_layout.tsx": "export default function Layout(){}",
+            "app/cart.tsx": page.replace("./", "../"),
+            "price.test.ts": "import { price } from './price'\nit('adds', () => { price() })",
+        }
+        old = units({**shared, "price.ts": "export function price(){}"})
+        new = units(
+            {
+                **shared,
+                "price.ts": "export function price(tax){ return round() }\nfunction round(){}",
+            }
+        )
+        data = compare(old, new, ["price.ts"], 20)
+        self.assertEqual(
+            {k: data["change_details"][k]["reasons"] for k in data["reading_order"]},
+            {
+                "price.ts#price": [
+                    "contract changed",
+                    "reaches 1 screen",
+                    "spans 2 modules",
+                    "1 direct caller",
+                    "1 changed call",
+                ],
+                "price.ts#round": [
+                    "reaches 1 screen",
+                    "spans 2 modules",
+                    "1 direct caller",
+                ],
+            },
+        )
+        text = summary_of(data)
+        self.assertIn(
+            "signature+body · contract changed · reaches 1 screen · spans 2 modules · 1 direct caller · 1 changed call\n",
+            text,
+        )
+
     def test_screens_and_pages_are_entry_points(self):
         page = "import { Pill } from '@/ui'\nexport default function Page(){ return <Pill/> }"
         files = {

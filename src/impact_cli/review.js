@@ -3,6 +3,9 @@ function jumpTo(key) {
   if(mode==='map' && cards.has(key)) locate(key);
   explore(key);
 }
+function reviewReasons(d) {
+  return (d.reasons||[]).join(' · ')||'no risk signals';
+}
 function reviewSummary() {
   const keys=(report.reading_order||[]).filter(k=>graph.nodes[k]);
   if(keys.length) {
@@ -10,7 +13,7 @@ function reviewSummary() {
     for(const key of keys.slice(0,5)) {
       const n=graph.nodes[key],d=report.change_details[key];
       const button=put(info,'button',n.label,'reviewLink');
-      put(button,'small',(d.new_since?'New · ':'')+d.change_kind+' · '+d.risk+'/100'+(d.candidate_test?'':' · check coverage'));
+      put(button,'small',(d.new_since?'New · ':'')+d.change_kind+' · '+reviewReasons(d));
       button.onclick=()=>jumpTo(key);
     }
   }

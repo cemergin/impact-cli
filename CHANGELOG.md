@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Changed
 
+- Say why a change ranks high, such as `contract changed · reaches 2 routes · no test found`, instead of showing `Risk 41/100`. The score still sets the order and drives `--max-risk`.
+
 - Rank review targets by contract changes, reach, distinct callers, and changed calls. Newly added helpers no longer automatically count as contract changes. Existing `--max-risk` gates may see different scores.
 - Group inline DOM event arrows with their enclosing functions. Keep their calls and line links.
 - Choose Explain, Review, or Tests when copying a board prompt. Quality drift now explains how to read the metrics and shows CRAP1 to two decimal places.

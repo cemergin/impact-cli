@@ -59,7 +59,7 @@ function symbolPrompt(key,revision=newSide.nodes[key]||newSide.call_targets?.[ke
   }
   const calls=g.direct_calls?.[key]||g.edges.filter(e=>e[0]===key).map(e=>e.slice(1));
   return promptMarkdown([
-    '- **Symbol** '+promptText(key)+' · '+(n.change_kind||n.change||'context')+' · Risk '+(n.risk||0)+'/100',
+    '- **Symbol** '+promptText(key)+' · '+(n.change_kind||n.change||'context')+(report.change_details?.[key]?' · '+reviewReasons(report.change_details[key]):''),
     '- **Location** '+promptText(n.path)+':'+n.line+'-'+n.last+' · '+promptText(n.structure_module||n.module)+' · '+revision,
     '## Call graph context',promptList('Called by',callers),
     promptList('Calls',calls.map(([b,line])=>b+' (L'+line+')')),

@@ -238,9 +238,8 @@ def certificate(data):
         d = details[k]
         node = data["after"]["nodes"].get(k) or data["before"]["nodes"][k]
         lines.append(
-            f"- [ ] `{safe(node['label'])}` · {d['change_kind']} · risk {d['risk']} · {d['entries_reaching']} bindings"
+            f"- [ ] `{safe(node['label'])}` · {d['change_kind']}"
             + prompt.review_signals(d)
-            + (" · check coverage" if not d["candidate_test"] else "")
         )
     structure = data.get("structure")
     if structure and len(data["changed_files"]) >= 2:
