@@ -9,6 +9,8 @@ from .model import LANG
 IMPORTS = "imports"
 SETUP = "setup code"
 COMMENTS = "Comments or formatting only"
+OTHER = "Other edits outside methods"
+WHOLE = ""
 CONTAINERS = {
     "export_statement",
     "lexical_declaration",
@@ -65,11 +67,12 @@ def tree_name(n):
         named = next(
             (c for c in holder.named_children if c.type.endswith("identifier")), None
         )
-    return named.text.decode(errors="replace") if named else ""
+    name = named.text.decode(errors="replace") if named else ""
+    return name if name.replace("$", "_").removeprefix("#").isidentifier() else ""
 
 
 def tree_outline(root, data, functions):
-    parts = {}
+    parts = {WHOLE: list(leaves(root, data, ()))}
 
     def add(name, n, skip=()):
         parts.setdefault(name, []).extend(leaves(n, data, {*functions, *skip}))
@@ -108,7 +111,7 @@ def tree_outline(root, data, functions):
 
 
 def python_outline(tree):
-    parts = {}
+    parts = {WHOLE: [ast.dump(tree).encode()]}
 
     def visit(body, owner):
         for i, n in enumerate(body):
@@ -154,11 +157,13 @@ def file_note(path, before, after, mapped):
         return "" if mapped else "Parse issue"
     a = before.outline if before else {}
     b = after.outline if after else {}
-    names = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+    names = sorted(k for k in (a.keys() | b.keys()) - {WHOLE} if a.get(k) != b.get(k))
     if mapped or (len(names) > 1 and IMPORTS in names):
         names = [n for n in names if n != IMPORTS]
     if not names:
-        return "" if mapped or not (before and after) else COMMENTS
+        if mapped or not (before and after):
+            return ""
+        return COMMENTS if a.get(WHOLE) == b.get(WHOLE) else OTHER
     more = len(names) - 3
     return "Changes " + ", ".join(names[:3]) + (f" and {more} more" if more > 0 else "")
 

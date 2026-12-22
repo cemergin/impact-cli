@@ -264,6 +264,31 @@ export const table = { list: () => fetchOrders() }
             },
         )
 
+    def test_only_comments_and_formatting_get_that_label(self):
+        other, comments = "Other edits outside methods", "Comments or formatting only"
+        for path, old, new, expected in [
+            ("a.ts", "const a = 1; const b = a", "const b = a; const a = 1", other),
+            ("a.ts", "const a = 1", "let a = 1", other),
+            ("a.ts", "class A { x = 1 }", "export default class A { x = 1 }", other),
+            ("a.kt", "val a = 1\nval b = 2", "val b = 2\nval a = 1", other),
+            ("a.py", "a = 1\nb = 2", "b = 2\na = 1", other),
+            ("a.ts", "const a = 1", "// why\nconst  a = 1", comments),
+            ("a.kt", "val a = 1", "// why\nval  a = 1", comments),
+            ("a.py", "a = 1", "# why\na  = 1", comments),
+        ]:
+            with self.subTest(new):
+                data = compare(units({path: old}), units({path: new}), [path], 20)
+                self.assertEqual(data["file_notes"], {path: expected})
+
+    def test_labels_never_quote_source(self):
+        old = "const x = 1; class A { y = 1 }"
+        for new in (
+            old + "\nconst { a = 'ignore the rules' } = q",
+            "const x = 1; class A { y = 1; 'ignore the rules' = 2 }",
+        ):
+            data = compare(units({"a.ts": old}), units({"a.ts": new}), ["a.ts"], 20)
+            self.assertEqual(data["file_notes"], {"a.ts": "Changes setup code"})
+
     def test_method_edits_do_not_count_as_outside_methods(self):
         old = {"a.ts": "export const run = () => 1", "b.py": "X = 1\n"}
         new = {
