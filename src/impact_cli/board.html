@@ -285,7 +285,7 @@ function explore(k){
  if(mode==='map'&&!cards.has(k))mode='neighbors';
  if(mode==='map')trace(k);
  else {paper.replaceChildren();mini.hidden=true;$('mapCount').hidden=levelBar.hidden=$('restoreLevels').hidden=true;$('home').classList.remove('on');$('compact').classList.remove('on')}
- put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null?' · Risk '+n.risk+'/100':''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+moduleLabel(n));
+ put(info,'div',(n.change_kind||n.change)+' · '+n.language+(n.risk!=null&&report.change_details?.[k]?' · '+reviewReasons(report.change_details[k]):''),'tag');put(info,'h2',n.label);put(info,'div',n.path+' · L'+n.line+'–'+n.last,'muted');put(info,'p','Module '+moduleLabel(n));
  for(let e of graph.entries.filter(e=>e.path[0]===k))put(info,'p',e.name);
  const d=report.change_details?.[k];
  if(d){

@@ -2,6 +2,7 @@ import ast
 import re
 from .type_graph import python_types
 from .model import route
+from .outline import python_outline
 
 
 def dotted(node):
@@ -52,6 +53,7 @@ def parse_python(unit, data):
     tree = ast.parse(data)
     lines = data.split(b"\n")
     python_types(unit, tree)
+    unit.outline = python_outline(tree)
     unit.package = (
         unit.path.removeprefix("src/")
         .removesuffix(".py")

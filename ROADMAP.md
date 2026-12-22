@@ -25,7 +25,7 @@ These are planning targets. The work below is in the development checkout and ha
 | 3 · Verification | Module rules, cycles, co-change hints, receipts and CI gates | Exercise more real monorepo test runners |
 | 4 · Review | Deep offline board, diffs, certificate, private media handling and wiki | Verify private attachment visibility and refresh behavior |
 | 5 · Queries | Query CLI, MCP, agent setup, aliases, barrels, SCIP and public benchmarks | Compare real compiler indexes and measure missed links |
-| 6 · Provenance | Opt-in session exports, redaction, evidence and claim checks | Track client format changes and expand redaction fixtures |
+| 6 · Provenance | Redaction, check receipts and claim checks for PR drafts | Expand redaction fixtures |
 | 7 · PR authoring | Policy-aware drafting, independent checks, local SVG card and optional hooks | Test configured writers and supported agent shells with user approval |
 
 ## Next priorities

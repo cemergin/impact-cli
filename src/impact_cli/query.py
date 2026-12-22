@@ -244,10 +244,16 @@ def _brief_rows(data):
     yield from _gaps(after)
 
 
+def _note(data, path):
+    note = data.get("file_notes", {}).get(path)
+    return {"note": note} if note else {}
+
+
 def _why(graph, data, target):
     if target in data.get("unmapped", []):
         yield {
             "unmapped": target,
+            **_note(data, target),
             "parse_issue": target in graph.get("parse_issues", []),
         }
         return
@@ -360,7 +366,7 @@ def rows(data, verb, targets, side="after", cmd=False, patches=None):
     elif verb == "gaps":
         yield from _gaps(graph)
         for path in data.get("unmapped", []):
-            yield {"unmapped": path}
+            yield {"unmapped": path, **_note(data, path)}
     elif verb == "tests":
         if not cmd:
             for test in graph["tests"]:
@@ -582,9 +588,9 @@ def execute(
 
         data["receipts"] = receipts(repo, state, data)
     if verb in ("unverified", "stale"):
-        from .provenance.evidence import load
+        from .provenance.evidence import build
 
-        data["provenance"] = load(state, data) or {}
+        data["provenance"] = build(data)
     patches = _patches(path, data) if verb == "fts" else None
     return format_rows(
         verb, rows(data, verb, targets, side, cmd, patches), budget, as_json

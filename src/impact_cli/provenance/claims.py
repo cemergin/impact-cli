@@ -74,11 +74,7 @@ def check(text, data):
     ):
         issues.append("Full-suite success is unsupported.")
     elif has(r"\b(?:tests?|checks?) (?:are |have )?(?:pass(?:ed|ing)?|green)\b"):
-        runs = [
-            r
-            for r in data.get("provenance", {}).get("runs", [])
-            if r.get("source") == "receipt"
-        ]
+        runs = data.get("provenance", {}).get("runs", [])
         if not runs or any(r["status"] != "passed" or r.get("stale") for r in runs):
             issues.append("Test success requires current passing receipts.")
     if (data["after"]["entries"] or data["after"].get("edges")) and has(

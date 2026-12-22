@@ -8,7 +8,7 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 
 ## Extraction and comparison
 
-1. Read regular files from Git objects. Parse common source extensions using Tree-sitter for JavaScript, TypeScript and Kotlin, and Python's standard AST. Skip common generated, dependency and build directories.
+1. Read regular files from Git objects. Parse common source extensions using Tree-sitter for JavaScript, TypeScript and Kotlin, and Python's standard AST. Skip dependency and generated directories such as `node_modules`, `vendor`, `dist` and `.next`. Folders named `build`, `coverage` or `target` are read, because Git already leaves out ignored output. If yours commits generated files there, list them under `ignore`.
 2. Identify a symbol by relative file path, enclosing class and name, plus parameter types for Kotlin overloads and a suffix for repeated keys. Python fingerprints use AST content. Other adapters hash syntax tokens, skipping comments and formatting between tokens. Separate body and signature hashes identify structural changes.
 3. Resolve a call when one candidate remains under local, import, package or receiver rules. Recognize selected literal HTTP bindings, scheduled annotations and queue conventions. A unique matching message and listener can connect a send to a worker. These conventions can collide. A matching method name anywhere in the repository is insufficient.
 4. Mark new and missing keys `added` and `removed`. Mark changed fingerprints or route names `edited`. Mark otherwise unchanged callers `relinked` when the resolved set of targets or resolution kinds differs. A lost target can reflect a resolution gap. Compare outgoing sets before restricting the graph to the review scope.
@@ -30,6 +30,7 @@ For reproducible comparisons use immutable SHAs, the same depth, pinned dependen
 | `entries` | Binding kind, display name, source line and an ordered path of IDs from handler to change. |
 | `tests`, `test_callers`, `frontier` | Candidate test caller IDs, tests grouped by their direct callee and the number of callers excluded by the depth bound. No test has been executed. |
 | `gap_counts`, `nodes[id].gaps` | Unresolved call counts by category and individual triples of category, one-based line and target. An expression with no simple name is represented by `<expression>`. |
+| `file_notes` | What changed outside methods in each file: named constants, fields and types, imports, setup code, comments only, or the kind of file when Impact does not parse it. |
 | `parse_issues`, `unresolved`, `unmapped` | Files with parser issues, unmatched or external calls in a slice, and changed files with no mapped symbol change. Partial parse results can still contribute edges. |
 
 ### Type relationships
@@ -72,9 +73,11 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 | `fan_in` | 2 per distinct direct production caller up to 10. Excludes self-calls and uses the full index, independent of display depth. |
 | `call_delta_count` | 2 per gained or lost outgoing link for existing symbols, 1 per outgoing link on an added or removed symbol, up to 10. Multiple sites with the same target and resolution kind count once. |
 
+The board, PR comment and copied prompts show these signals in words, such as `contract changed · reaches 2 routes · no test found`. `change_details` lists them as `reasons`. The number sets the reading order and drives `--max-risk`.
+
 The score is capped at 100. Tests score zero. The report uses the highest individual score, including removals. Candidate test links describe static reachability. `impact check` is a separate execution step.
 
-For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. This represents possible behavior after the event fires. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
+For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. The same applies to functions written as object values inside an indexed function, such as `useQuery({ queryFn: () => load() })` or `return { submit: () => save() }`. This represents possible behavior after the event fires or the callback runs. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
 
 File locations also define entry points. Files under an `app` folder that contains a `_layout` file are Expo Router screens. In Next.js, `page`, `layout` and `route` files under `app` count, as do files under `pages` beside a `next.config` file. Default exports wrapped in a call, such as `export default memo(Page)`, are not recognized.
 
