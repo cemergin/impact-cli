@@ -53,7 +53,7 @@ def scan(text, env=None):
 
 def sanitize(value):
     """Clean structured inputs before serializing, including paths used as keys."""
-    # Scope caching to one call. Never retain session strings across imports.
+    # Scope caching to one call. Never retain private strings between calls.
     env = {
         k: v
         for k, v in os.environ.items()

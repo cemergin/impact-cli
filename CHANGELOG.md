@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Read source in folders named `build`, `coverage` or `target`, such as `src/services/coverage/`. Impact used to skip them everywhere. To leave out committed build output, add its folder to `ignore`.
+
 - Count callbacks written inside an object, such as `queryFn: () => load()`, as part of the function around them. They used to appear as separate methods with no callers.
 
 - Link React components to the code that renders them, and functions to the code that passes them along, such as `rows.map(toOrder)` or `onPress={save}`.
@@ -61,7 +63,7 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 - Cache parsed facts in SQLite, watch local changes and compare PR passes. Export a Markdown map and inspect a structural diff or review certificate.
 - Detect new dependencies, boundary violations, cycles and historical co-changes. Run targeted checks with authenticated receipts and configurable CI gates.
 - Query saved reports, use the optional MCP server, set up agents and enrich unresolved calls using an optional SCIP index.
-- Import selected session exports, check evidence and draft PR bodies with local policy and leak checks. Agent and post-commit hooks remain opt-in.
+- Draft PR bodies with local evidence, policy and leak checks. Agent and post-commit hooks remain opt-in.
 - Manage GitHub comment or body regions, preserve human edits and select private attachments or a Mermaid fallback.
 
 - Reuse verified local and PR reports on unchanged runs, with `--refresh` to force reanalysis and `--open` to launch the correct HTML board.

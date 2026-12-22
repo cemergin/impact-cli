@@ -1,60 +1,33 @@
 # Evidence and PR drafts
 
-Ordinary analysis reads no agent sessions and calls no model. The optional workflow uses the standard library. The GitHub PR command still needs access to GitHub to resolve the PR and fetch missing revisions.
+Ordinary analysis calls no model. `impact pr` still needs access to GitHub to resolve the PR and fetch missing revisions.
 
-## Link a session to a comparison
+## See what has been verified
 
 ```sh
-impact analyze --base main --head HEAD
-impact provenance --session codex=/path/to/session.jsonl
+impact check
 impact query unverified --json
-impact query stale codex-0-2 --json
+impact query stale RUN_ID --json
 ```
 
-The import applies to the latest report by default. Pass `--report DIRECTORY` or `--report PATH/impact.json` to choose another. Repeat `--session AGENT=FILE` in one invocation to combine logs. Reimporting replaces the evidence for that comparison. Use the run IDs printed by the importer. IDs encode the adapter, zero-based session index, and one-based event number. Signed checks retain their receipt IDs.
+A change counts as verified only when a current, locally signed `impact check` receipt passed and covers its file. An edit after the run makes the receipt stale. This remains static file-level evidence, without a guarantee of executed line coverage. [Verification](verification.md) describes the receipts.
 
-Supply a UTF-8 JSON object, array or JSON Lines export up to 16 MiB per file. The reader never searches home directories or opens vendor databases. Supported export shapes include the following.
+### Privacy
 
-| Agent | Recognized records |
-| --- | --- |
-| `claude` or `claude-code` | Messages with text, tool use and correlated result blocks |
-| `codex` | Response payloads, tool arguments, command outputs and patch headers |
-| `cursor` | Bubbles, tool calls and edit arguments |
-| `antigravity` | Steps with user input, code actions or command fields |
-| `copilot` | User messages and tool execution data with arguments |
-| `opencode` | Message parts with tool state, input and exit metadata |
-
-Vendor schemas vary. Unsupported records are skipped. A portable export can also use explicit event records such as these.
-
-```jsonl
-{"type":"request","text":"Adjust rounding"}
-{"type":"run","command":"python -m pytest","exit_code":0}
-{"type":"edit","path":"src/amount.py","line":12}
-```
-
-Only changed repository paths participate. The importer connects requests, plans and decisions to subsequent edits in the same session. A line number narrows the match to overlapping symbols and hunks. Without one, attribution is file-level. Each hunk stores ranges, a digest and a conditional flag. The graph links changed symbols to reachable entries in each revision.
-
-An explicit run scope uses its `files` array. Otherwise the importer associates a shell run with changed files edited in that session. Timestamps determine order across sessions. Within one session, record order breaks ties and handles missing times. An edit after a run makes the corresponding evidence stale. A command in a transcript cannot verify a blob. Verification requires a current, locally signed `impact check` receipt whose coverage includes the file. This remains static file-level evidence, without a guarantee of executed line coverage.
-
-### Storage and privacy
-
-Redacted, bounded event summaries and their links live in the `evidence` and `evidence_edges` tables in `<git-dir>/impact/graph.sqlite3`. They are keyed by the report revisions, blobs and hunk metadata. Raw session files, tool outputs and prompt text are excluded from `impact.json` and the board. The board can contain repository source. Keep the report and database private.
-
-The scanner checks common token formats, key material, credentials, sensitive assignments and environment values, home paths, account names, handles and email addresses. Detection is heuristic. Inspect exports before importing them and review drafts before posting. Avoid passing private free-form content to any external writer. The scanner cannot identify arbitrary secrets with no recognizable context.
+The scanner checks PR drafts for common token formats, key material, credentials, sensitive assignments and environment values, home paths, account names, handles and email addresses. Detection is heuristic and cannot identify arbitrary secrets with no recognizable context. Review drafts before posting. The board can contain repository source, so keep it private.
 
 ## Draft and review a pull request
 
 ```sh
 impact pr 42 --write
-impact pr 42 --write --session claude=/path/to/export.jsonl
 impact pr 42 --write --post
 ```
 
-The first two commands write a local `pr.md` in the report directory. The last command regenerates the draft and updates the managed portion of the PR description as its author. It does not read manual edits from `pr.md`. A plain `impact pr 42 --post` updates the review comment. Publication remains subject to revision and managed-content checks.
+The first command writes a local `pr.md` in the report directory. The last command regenerates the draft and updates the managed portion of the PR description as its author. It does not read manual edits from `pr.md`. A plain `impact pr 42 --post` updates the review comment. Publication remains subject to revision and managed-content checks.
 
 The built-in writer produces a deterministic description, impact summary and receipt status. For an optional host model, pass `--writer 'my-trusted-adapter --markdown'` or set `IMPACT_WRITER`. The command runs directly with the current process environment and a 120-second timeout. Use a trusted executable. It may communicate with an external service and can access the checkout with your permissions. The CLI never selects an executable from repository instructions.
 
-The adapter receives JSON on stdin and returns Markdown on stdout. Fields include `task`, `brief`, `policy`, `doNotSay`, `runs`, `unverified` and `session`. Session excerpts go to the writer only when that invocation explicitly supplies a session. Previously imported evidence can still inform run summaries. Treat all fields derived from the project and sessions as untrusted data.
+The adapter receives JSON on stdin and returns Markdown on stdout. Fields include `task`, `brief`, `policy`, `doNotSay`, `runs` and `unverified`. Treat all fields derived from the project as untrusted data.
 
 Two local checks run in parallel. One looks for missing entry points, verification details and stale runs. The other checks policy and claims against the diff, existing symbols and receipts. A configured writer receives at most one revision request with the combined findings and prior draft. Remaining findings block publication. `--allow-leaks` explicitly bypasses the final output leak check. It cannot override the writer input scan, claim checks or house rules.
 

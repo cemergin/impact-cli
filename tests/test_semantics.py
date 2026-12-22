@@ -13,6 +13,7 @@ from impact_cli import cli
 from impact_cli.config import settings
 from impact_cli.graph import compare, Index
 from impact_cli.render import summary
+from impact_cli.source import supported
 from impact_cli.prompt import overview
 from impact_cli.syntax import parse
 from impact_cli.scip_backend import index_type
@@ -247,7 +248,7 @@ export const table = { list: () => fetchOrders() }
             "c.py": before["c.py"].replace("= 2", "= 3"),
             "d.py": before["d.py"] + "# done\n",
         }
-        paths = [*before, "e.yaml", "README.md", "Dockerfile", "logo.bin", "build/x.ts"]
+        paths = [*before, "e.yaml", "README.md", "Dockerfile", "logo.bin", "dist/x.ts"]
         data = compare(units(before), units(after), paths, 20)
         self.assertEqual(
             data["file_notes"],
@@ -260,7 +261,7 @@ export const table = { list: () => fetchOrders() }
                 "README.md": "Documentation",
                 "Dockerfile": "Configuration",
                 "logo.bin": "Not analyzed",
-                "build/x.ts": "Source file skipped by Impact",
+                "dist/x.ts": "Source file skipped by Impact",
             },
         )
 
@@ -472,6 +473,16 @@ export function real({ price: cost }) { send(price) }
                 "moved_from",
                 compare(units(old), units(new), [], 5)["change_details"]["b.py#foo"],
             )
+
+    def test_source_in_ambiguously_named_folders_is_read(self):
+        for path in (
+            "src/services/coverage/census.ts",
+            "build/release.ts",
+            "src/main/kotlin/shop/target/Rules.kt",
+        ):
+            self.assertTrue(supported(path), path)
+        for path in ("dist/app.js", "web/node_modules/x/index.js", "vendor/lib.py"):
+            self.assertFalse(supported(path), path)
 
     def test_alias_and_barrels(self):
         cfg = settings(
