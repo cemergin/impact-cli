@@ -18,6 +18,7 @@ class Symbol:
     calls: list = field(default_factory=list)
     definition: tuple = ()
     call_spans: list = field(default_factory=list)
+    uses: list = field(default_factory=list)
     types: dict = field(default_factory=dict)
     routes: list = field(default_factory=list)
     publishes: list = field(default_factory=list)

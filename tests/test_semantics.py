@@ -151,6 +151,72 @@ describe('Pay #12', () => {
         )
         self.assertEqual({k.rsplit("#", 1)[0] for k in side["tests"]}, {"pay.test.ts"})
 
+    def test_components_and_passed_functions_are_links(self):
+        files = units(
+            {
+                "ui.tsx": "export function Pill(){ return null }\nexport const Card = () => <i/>",
+                "map.ts": "export function toOrder(x){ return x }\nexport function load(){}\nexport function save(){}",
+                "home.tsx": """import { Pill } from './ui'
+import * as ui from './ui'
+import { toOrder, load, save } from './map'
+import { View } from 'react-native'
+export function Home({ rows }) {
+  const refresh = () => load()
+  useQuery({ queryFn: load })
+  rows.map(toOrder)
+  return <View onPress={save}><Pill/><ui.Card>x</ui.Card></View>
+}
+export function useHome() {
+  function retry() {}
+  return { retry }
+}
+""",
+                "home.test.tsx": "import { Home } from './home'\nit('renders', () => { render(<Home/>) })",
+            }
+        )
+        index = Index(files)
+        index.link()
+        links = {
+            (b, kind) for b, _, kind in index.adj["home.tsx#Home"] if kind != "import"
+        }
+        self.assertEqual(
+            links,
+            {
+                ("ui.tsx#Pill", "component"),
+                ("ui.tsx#Card", "component"),
+                ("map.ts#toOrder", "reference"),
+                ("map.ts#load", "reference"),
+                ("map.ts#save", "reference"),
+            },
+        )
+        self.assertEqual(
+            index.adj["home.tsx#useHome"], [("home.tsx#retry", 13, "reference")]
+        )
+        self.assertEqual(
+            index.back["home.tsx#Home"], [("home.test.tsx#renders", 2, "component")]
+        )
+        gaps = {target for _, _, target in index.gaps(index.symbols["home.tsx#Home"])}
+        self.assertEqual(gaps, {"useQuery", "rows.map"})
+
+    def test_shadowed_names_are_not_passed_functions(self):
+        files = units(
+            {
+                "pay.ts": "export function price(){}",
+                "a.ts": """import { price } from './pay'
+export function param(price) { send(price) }
+export function pattern({ price }) { send(price) }
+export function nested(rows) { rows.map(({ price: cost }, price) => send(price)) }
+export function local() { const price = 1; send(price) }
+export function split(x) { const { price } = x; send({ price }) }
+export function loop(xs) { for (const price of xs) send(price) }
+export function real({ price: cost }) { send(price) }
+""",
+            }
+        )
+        index = Index(files)
+        index.link()
+        self.assertEqual(index.back["pay.ts#price"], [("a.ts#real", 8, "reference")])
+
     def test_js_callbacks_outside_known_test_calls_stay_unnamed(self):
         call = "import { price } from './pay'\n"
         files = {
