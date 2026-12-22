@@ -24,10 +24,7 @@ IGNORE = {
     "venv",
     ".next",
     "__pycache__",
-    "coverage",
     ".gradle",
-    "build",
-    "target",
 }
 
 

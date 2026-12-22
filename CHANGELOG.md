@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Read source in folders named `build`, `coverage` or `target`, such as `src/services/coverage/`. Impact used to skip them everywhere. To leave out committed build output, add its folder to `ignore`.
+
 - Count callbacks written inside an object, such as `queryFn: () => load()`, as part of the function around them. They used to appear as separate methods with no callers.
 
 - Link React components to the code that renders them, and functions to the code that passes them along, such as `rows.map(toOrder)` or `onPress={save}`.
