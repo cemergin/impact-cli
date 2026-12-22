@@ -116,9 +116,10 @@ def moves(left, right, changes):
     return result
 
 
-def classify(a, b):
-    if [r[0] for r in a.routes] != [r[0] for r in b.routes]:
+def classify(left, right, key):
+    if [r[0] for r in left.routes[key]] != [r[0] for r in right.routes[key]]:
         return "route"
+    a, b = left.symbols[key], right.symbols[key]
     signature = a.sig_digest != b.sig_digest
     body = a.body_digest != b.body_digest
     return (
@@ -158,7 +159,7 @@ def analyze(data, left, right):
     details = data["change_details"] = {}
     for k, kind in changes.items():
         if kind == "edited":
-            kind = classify(left.symbols[k], right.symbols[k])
+            kind = classify(left, right, k)
         info = details[k] = {"change_kind": kind}
         if k in pairs:
             info["change_kind"], info["moved_from"] = pairs[k]
@@ -168,7 +169,7 @@ def analyze(data, left, right):
             "signature+body",
             "renamed",
             "removed",
-        ) or (info["change_kind"] == "added" and bool(right.symbols[k].routes))
+        ) or (info["change_kind"] == "added" and bool(right.routes[k]))
     ordered = []
     for name, index in [("after", right), ("before", left)]:
         side = data[name]

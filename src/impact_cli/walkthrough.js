@@ -122,7 +122,7 @@ function fillIntro(){
   if(groups.Tests.length)put(metrics,'span',plural(groups.Tests.length,'test change'));
   const bindings=new Map();
   for(const e of [...oldSide.entries,...newSide.entries])bindings.set(JSON.stringify([e.name,e.kind,e.path[0]]),e);
-  const origins=[['http','route'],['job','job'],['worker','queue']].map(([kind,label])=>{
+  const origins=[['http','route'],['screen','screen'],['job','job'],['worker','queue']].map(([kind,label])=>{
     const n=[...bindings.values()].filter(e=>e.kind===kind).length;
     return n?plural(n,label):'';
   }).filter(Boolean);
@@ -360,7 +360,7 @@ function renderPath(panel,entry){
 }
 function showEntries(panel,paths){
   if(!paths.length){
-    put(panel,'p','No HTTP route, job or queue was linked to this method within the search depth. Check callers and unresolved calls in the map.','emptyText');
+    put(panel,'p','No route, screen, job or queue was linked to this method within the search depth. Check callers and unresolved calls in the map.','emptyText');
   }
   for(const e of paths){
     const details=put(panel,'details','','entryRow');

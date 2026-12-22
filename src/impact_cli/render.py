@@ -329,6 +329,7 @@ def summary(data, charts, images=None):
             f"\n| {title} | {sum(k == kind for k, _ in old)} | {sum(k == kind for k, _ in new)} |"
             for kind, title in [
                 ("http", "HTTP routes"),
+                ("screen", "Screens"),
                 ("job", "Scheduled jobs"),
                 ("worker", "Queue listeners"),
             ]

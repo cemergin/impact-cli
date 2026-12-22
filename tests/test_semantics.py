@@ -22,6 +22,15 @@ def units(files):
     return {p: parse(p, s.encode()) for p, s in files.items()}
 
 
+def rel(path, target):
+    return "../" * path.count("/") + target if "/" in path else "./" + target
+
+
+def summary_of(data):
+    data.update(base="a" * 40, head="b" * 40)
+    return summary(data, {"before": "", "after": ""})
+
+
 class Semantics(TestCase):
     def test_review_order_uses_production_callers_and_changed_links(self):
         old = """def z_api(): pass
@@ -197,6 +206,47 @@ export function useHome() {
         )
         gaps = {target for _, _, target in index.gaps(index.symbols["home.tsx#Home"])}
         self.assertEqual(gaps, {"useQuery", "rows.map"})
+
+    def test_screens_and_pages_are_entry_points(self):
+        page = "import { Pill } from '@/ui'\nexport default function Page(){ return <Pill/> }"
+        files = {
+            "ui.tsx": "export function Pill(){ return 1 }",
+            "mob/app/_layout.tsx": page,
+            "mob/app/(tabs)/orders/[id].tsx": page,
+            "mob/app/(tabs)/index.tsx": "export { default } from '../../home'",
+            "mob/home.tsx": page,
+            "mob/app/__tests__/index.test.tsx": page,
+            "web/next.config.ts": "export default {}",
+            "web/src/app/(shop)/@modal/cart/page.tsx": page,
+            "web/src/app/api/cart/route.ts": "import { Pill } from '@/ui'\nexport async function GET(){ Pill() }\nexport function helper(){ Pill() }",
+            "web/pages/about.tsx": page,
+            "web/pages/_app.tsx": page,
+            "web/pages/api/pay.ts": "import { Pill } from '@/ui'\nexport default function pay(){ Pill() }",
+            "plain/pages/about.tsx": page,
+            "plain/app/page-list.tsx": page,
+        }
+        old = units({p: s.replace("@/ui", rel(p, "ui")) for p, s in files.items()})
+        new = {
+            **old,
+            **units({"ui.tsx": "export function Pill(){ return 2 }"}),
+        }
+        data = compare(old, new, ["ui.tsx"], 20)
+        self.assertEqual(
+            [(e["kind"], e["name"]) for e in data["after"]["entries"]],
+            [
+                ("http", "ANY /api/pay"),
+                ("http", "GET /api/cart"),
+                ("screen", "LAYOUT /"),
+                ("screen", "LAYOUT /"),
+                ("screen", "SCREEN /"),
+                ("screen", "SCREEN /about"),
+                ("screen", "SCREEN /cart"),
+                ("screen", "SCREEN /orders/[id]"),
+            ],
+        )
+        self.assertIn("| Screens | 5 | 5 |", summary_of(data))
+        off = compare(old, new, ["ui.tsx"], 20, ({"presets": {"screens": False}},) * 2)
+        self.assertEqual({e["kind"] for e in off["after"]["entries"]}, {"http"})
 
     def test_shadowed_names_are_not_passed_functions(self):
         files = units(

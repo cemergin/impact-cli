@@ -4,6 +4,7 @@ import builtins
 import posixpath
 import sys
 from .config import stems, label
+from .screens import file_routes
 from collections import defaultdict, deque, Counter
 from pathlib import PurePosixPath
 
@@ -66,6 +67,10 @@ class Index:
             if fn.listener and len(self.queues[fn.listener]) == 1:
                 msg, q = self.queues[fn.listener][0]
                 self.listeners[msg].append((key, q))
+        located = file_routes(self)
+        self.routes = {
+            key: fn.routes + located.get(key, []) for key, fn in self.symbols.items()
+        }
 
     def imported(self, u, src):
         if u.lang == "python":
@@ -352,9 +357,15 @@ def slice_graph(index, seeds, depth):
         )
         if index.units[f.path].test:
             continue
-        for route, line, kind in f.routes:
+        for route, line, kind in index.routes[key]:
             if not index.config.get("presets", {}).get(
-                {"http": "routes", "job": "jobs", "worker": "queues"}[kind], True
+                {
+                    "http": "routes",
+                    "job": "jobs",
+                    "worker": "queues",
+                    "screen": "screens",
+                }[kind],
+                True,
             ):
                 continue
             path = [key]
@@ -491,8 +502,8 @@ def compare(
             changes[k] = "added"
         elif k not in b:
             changes[k] = "removed"
-        elif a[k].digest != b[k].digest or [x[0] for x in a[k].routes] != [
-            x[0] for x in b[k].routes
+        elif a[k].digest != b[k].digest or [x[0] for x in left.routes[k]] != [
+            x[0] for x in right.routes[k]
         ]:
             changes[k] = "edited"
         elif {(t, kind) for t, _, kind in left.adj.get(k, ())} != {

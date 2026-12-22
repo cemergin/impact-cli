@@ -76,6 +76,8 @@ The score is capped at 100. Tests score zero. The report uses the highest indivi
 
 For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. This represents possible behavior after the event fires. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
 
+File locations also define entry points. Files under an `app` folder that contains a `_layout` file are Expo Router screens. In Next.js, `page`, `layout` and `route` files under `app` count, as do files under `pages` beside a `next.config` file. Default exports wrapped in a call, such as `export default memo(Page)`, are not recognized.
+
 In JavaScript and TypeScript, `<Pill/>` links the enclosing function to `Pill` with the kind `component`. A function named in call arguments, an object value or a JSX attribute gets a `reference` link, because it can run later. Locals and parameters that reuse the name are skipped. Unresolved components and names are not counted as gaps, since most belong to libraries.
 
 In JavaScript and TypeScript test files, callbacks passed to `test`, `it`, `specify` and setup hooks such as `beforeEach` become test symbols, including forms like `it.only` and `test.each(rows)`. Their names join the enclosing `describe` titles with `>`, with `#`, dots and backticks replaced by spaces. Calls made directly in a `describe` body and renamed test functions, such as the result of `test.extend`, are not linked.
@@ -101,6 +103,7 @@ orders = "backend/orders/*"
 routes = true
 jobs = true
 queues = true
+screens = true
 
 [queue]
 base = "TaskQueue"
