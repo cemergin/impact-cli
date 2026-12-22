@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Count callbacks written inside an object, such as `queryFn: () => load()`, as part of the function around them. They used to appear as separate methods with no callers.
+
 - Link React components to the code that renders them, and functions to the code that passes them along, such as `rows.map(toOrder)` or `onPress={save}`.
 
 - Count JavaScript and TypeScript test callbacks such as `it('adds tax', () => …)` and `beforeEach` as test callers. Risk scores drop for changes they cover, so `--max-risk` gates may see different scores. Stop suggesting test commands for helper files in test folders.

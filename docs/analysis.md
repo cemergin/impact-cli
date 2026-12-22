@@ -74,7 +74,7 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 
 The score is capped at 100. Tests score zero. The report uses the highest individual score, including removals. Candidate test links describe static reachability. `impact check` is a separate execution step.
 
-For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. This represents possible behavior after the event fires. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
+For JavaScript and TypeScript, an inline arrow assigned to a recognized DOM event property such as `button.onclick` inside an indexed function contributes its calls and line locations to that function. The same applies to functions written as object values inside an indexed function, such as `useQuery({ queryFn: () => load() })` or `return { submit: () => save() }`. This represents possible behavior after the event fires or the callback runs. Top-level handlers, named declarations, and unrelated properties retain their own symbols.
 
 File locations also define entry points. Files under an `app` folder that contains a `_layout` file are Expo Router screens. In Next.js, `page`, `layout` and `route` files under `app` count, as do files under `pages` beside a `next.config` file. Default exports wrapped in a call, such as `export default memo(Page)`, are not recognized.
 

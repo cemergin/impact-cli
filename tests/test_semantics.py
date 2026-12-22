@@ -207,6 +207,30 @@ export function useHome() {
         gaps = {target for _, _, target in index.gaps(index.symbols["home.tsx#Home"])}
         self.assertEqual(gaps, {"useQuery", "rows.map"})
 
+    def test_callbacks_in_objects_belong_to_the_enclosing_function(self):
+        api = "export function fetchOrders(){}\nexport function pay(){}\n"
+        hook = """import { fetchOrders, pay } from './api'
+export function useOrders() {
+  useQuery({ queryFn: () => fetchOrders(), nested: { select: function () {} } })
+  return { submit: () => pay(%s), close() {} }
+}
+export const table = { list: () => fetchOrders() }
+"""
+        old = units({"api.ts": api, "hook.ts": hook % ""})
+        new = units({"api.ts": api, "hook.ts": hook % "1"})
+        index = Index(new)
+        index.link()
+        self.assertEqual(
+            {k for k in index.symbols if k.startswith("hook.ts")},
+            {"hook.ts#useOrders", "hook.ts#close", "hook.ts#list"},
+        )
+        self.assertEqual(
+            {b for b, _, _ in index.adj["hook.ts#useOrders"]},
+            {"api.ts#fetchOrders", "api.ts#pay"},
+        )
+        data = compare(old, new, ["hook.ts"], 20)
+        self.assertEqual(data["reading_order"], ["hook.ts#useOrders"])
+
     def test_screens_and_pages_are_entry_points(self):
         page = "import { Pill } from '@/ui'\nexport default function Page(){ return <Pill/> }"
         files = {

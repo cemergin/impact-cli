@@ -287,6 +287,8 @@ def declares_js_tests(path, data):
 
 def js_handler(n, functions, test=False):
     p = n.parent
+    if p.type == "pair" and ancestor(n, functions):
+        return ""
     if p.type in (
         "variable_declarator",
         "pair",
