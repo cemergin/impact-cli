@@ -110,6 +110,59 @@ window.onclick = () => save();
                     {"save", "bind", "onclick", "once", "onSuccess"},
                 )
 
+    def test_js_test_callbacks_are_test_callers(self):
+        suite = """import { price, tax, reset } from './pay'
+describe('Pay #12', () => {
+  beforeEach(() => reset())
+  it('adds v1.5\ttax', () => { expect(() => tax()).toThrow() })
+  it.each([1, 2])('case %i', n => { price(n) })
+  test.each`a | b`('table', () => { price() })
+  test.describe('nested', () => { test.only(`works`, async () => { await price() }) })
+  it(price.name, () => { price() })
+  it('same', () => { price() })
+  it('same', () => { price() })
+})
+"""
+        after = units(
+            {
+                "pay.ts": "export function price(){ return 1 }\nexport function tax(){ return 2 }\nexport function reset(){ return 3 }",
+                "pay.test.ts": suite,
+            }
+        )
+        side = compare({}, after, ["pay.ts"], 5)["after"]
+        prefix = "pay.test.ts#Pay 12 > "
+        self.assertEqual(
+            side["test_callers"],
+            {
+                "pay.ts#price": [
+                    prefix + name
+                    for name in (
+                        "case %i",
+                        "nested > works",
+                        "price name",
+                        "same",
+                        "same~2",
+                        "table",
+                    )
+                ],
+                "pay.ts#reset": [prefix + "beforeEach"],
+                "pay.ts#tax": [prefix + "adds v1 5 tax"],
+            },
+        )
+        self.assertEqual({k.rsplit("#", 1)[0] for k in side["tests"]}, {"pay.test.ts"})
+
+    def test_js_callbacks_outside_known_test_calls_stay_unnamed(self):
+        call = "import { price } from './pay'\n"
+        files = {
+            "pay.ts": "export function price(){ return 1 }",
+            "main.ts": call + "test('looks like a test', () => { price() })",
+            "a.test.ts": call
+            + "pattern.test('x', () => { price() })\nsetup('x', () => { price() })\ntest.extend('x', () => { price() })",
+        }
+        parsed = units(files)
+        self.assertEqual(parsed["main.ts"].functions, [])
+        self.assertEqual(parsed["a.test.ts"].functions, [])
+
     def test_formatting_and_signature(self):
         for path, old, new in [
             (
