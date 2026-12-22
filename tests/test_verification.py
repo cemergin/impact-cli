@@ -181,6 +181,33 @@ class Verification(TestCase):
         with self.assertRaises(ValueError):
             check.commands(self.repo, self.data)
 
+    def test_js_helpers_in_test_folders_are_not_commands(self):
+        for name, text in {
+            "package.json": '{"devDependencies":{"jest":"1"}}',
+            "tests/prisma-mock.ts": "jest.mock('./client')\nbeforeEach(() => {})\n// test('no')",
+            "tests/pay.ts": "test.each([1])('pays', () => {})",
+            "tests/rule.spec.ts": "tester.run('rule', rule)",
+        }.items():
+            path = self.repo / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+        self.data.update(
+            head="working tree",
+            changed_files=[
+                "tests/pay.ts",
+                "tests/prisma-mock.ts",
+                "tests/rule.spec.ts",
+            ],
+        )
+        self.data["after"]["tests"] = []
+        self.assertEqual(
+            check.commands(self.repo, self.data),
+            [
+                "npx --no-install jest --runTestsByPath ./tests/pay.ts",
+                "npx --no-install jest --runTestsByPath ./tests/rule.spec.ts",
+            ],
+        )
+
     def test_history_counts_and_entity_lines(self):
         for n in range(1, 5):
             self.src.write_text(f"def pay():\n    return {n}\n")

@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from . import cache, doctor, history
 from .model import Unit
 from .source import git, rev, supported
+from .syntax import declares_js_tests
 
 
 def register(commands):
@@ -189,7 +190,8 @@ def _test_commands(path, read):
             ["./gradlew", "test", "--tests", prefix + name.decode()] for name in classes
         ]
     if p.suffix in {".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs", ".mts", ".cts"}:
-        return _js_command(p, read)
+        named = re.search(r"[._](?:test|spec)$", p.stem, re.IGNORECASE)
+        return _js_command(p, read) if named or declares_js_tests(path, raw) else []
     return []
 
 

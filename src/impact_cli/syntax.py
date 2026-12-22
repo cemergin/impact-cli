@@ -2,6 +2,7 @@
 
 import re
 from functools import lru_cache
+from pathlib import PurePosixPath
 from tree_sitter import Language, Parser, Query, QueryCursor
 import tree_sitter_javascript
 import tree_sitter_kotlin
@@ -9,6 +10,7 @@ import tree_sitter_typescript
 from .model import Unit, route
 from .type_graph import tree_types
 from .python_lang import parse_python
+from .source import LANG
 
 
 @lru_cache
@@ -57,6 +59,11 @@ def grammar(lang):
     return Parser(language), Query(
         language, " ".join("(" + q + ") @" + q for q in queries)
     )
+
+
+def js_grammar(path):
+    suffix = PurePosixPath(path).suffix
+    return "tsx" if suffix == ".tsx" else LANG[suffix]
 
 
 def text(n):
@@ -206,7 +213,70 @@ DOM_EVENTS = frozenset(
 )
 
 
-def js_handler(n, functions):
+JS_TEST_CALLS = {
+    **dict.fromkeys(("test", "it", "fit", "xit", "xtest", "specify"), "case"),
+    **dict.fromkeys(
+        ("describe", "fdescribe", "xdescribe", "suite", "context"), "suite"
+    ),
+    **dict.fromkeys(
+        ("before", "after", "beforeEach", "afterEach", "beforeAll", "afterAll"), "hook"
+    ),
+}
+JS_TEST_MODIFIERS = frozenset(
+    "only skip todo each for concurrent sequential failing fails fixme skipIf runIf".split()
+)
+
+
+def js_test_call(call):
+    """Classify calls such as it(), test.only() and describe.each(rows)()."""
+    callee = field(call, "function")
+    words = []
+    while callee and callee.type in ("call_expression", "member_expression"):
+        if callee.type == "member_expression":
+            words.append(text(field(callee, "property")))
+            callee = field(callee, "object")
+        else:
+            callee = field(callee, "function")
+    if not callee or callee.type != "identifier":
+        return "", ""
+    words = [w for w in words if w not in JS_TEST_MODIFIERS] + [text(callee)]
+    if any(w not in JS_TEST_CALLS for w in words):
+        return "", ""
+    return JS_TEST_CALLS[words[0]], words[0]
+
+
+def js_test_title(call):
+    first = next(iter(field(call, "arguments").named_children), None)
+    if first is None or first.type in ("arrow_function", "function_expression"):
+        return ""
+    title = text(first)
+    if first.type in ("string", "template_string"):
+        title = title[1:-1]
+    # Symbol keys split on # and labels split on dots.
+    return re.sub(r"[\s#.`]+", " ", title).strip()[:120]
+
+
+def js_test_name(call):
+    kind, word = js_test_call(call)
+    if kind not in ("case", "hook"):
+        return ""
+    parts = [word if kind == "hook" else js_test_title(call) or word]
+    while call := call.parent:
+        if call.type == "call_expression" and js_test_call(call)[0] == "suite":
+            parts.append(js_test_title(call))
+    return " > ".join(filter(None, reversed(parts)))
+
+
+def declares_js_tests(path, data):
+    parser, query = grammar(js_grammar(path))
+    calls = QueryCursor(query).captures(parser.parse(data).root_node)
+    return any(
+        js_test_call(n)[0] in ("case", "suite")
+        for n in calls.get("call_expression", [])
+    )
+
+
+def js_handler(n, functions, test=False):
     p = n.parent
     if p.type in (
         "variable_declarator",
@@ -233,6 +303,8 @@ def js_handler(n, functions):
         target = text(field(p.parent, "function"))
         if re.search(r"\.(get|post|put|delete|patch|all|head|options)$", target):
             return target + " " + quoted(text(p.named_children[0]))
+        if test:
+            return js_test_name(p.parent)
     return ""
 
 
@@ -352,7 +424,7 @@ def parse_tree(unit, data, queue):
     )
     suffix = queue.get("message_suffix", "Message")
     kt = unit.lang == "kotlin"
-    parser, query = grammar("tsx" if unit.path.endswith(".tsx") else unit.lang)
+    parser, query = grammar(unit.lang if kt else js_grammar(unit.path))
     root = parser.parse(data).root_node
     unit.bad = root.has_error
     caps = {
@@ -439,7 +511,7 @@ def parse_tree(unit, data, queue):
     ]
     for n in sorted(decls, key=lambda a: a.start_byte):
         name = (
-            js_handler(n, funcs)
+            js_handler(n, funcs, unit.test)
             if n.type in ("arrow_function", "function_expression")
             else text(field(n, "name"))
         )
