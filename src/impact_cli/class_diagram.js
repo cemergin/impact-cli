@@ -1,10 +1,11 @@
 const classBoard=(()=>{
   const pane=$('classPane'),stage=$('classStage'),surface=$('classCanvas'),ctx=surface.getContext('2d');
   const scope=$('classScope'),inspect=$('classInfo'),search=$('classSearch'),results=$('classResults');
-  const groups=new Set(Object.keys(classStyles));
+  const kinds=new Set(Object.keys(classStyles));
   const changes=report.type_graph?.changes||{};
   const raw=$('classData');
-  $('classTab').hidden=!raw.textContent.includes('"nodes":[[');
+  const codeOrder=[...new Set([...(report.reading_order||[]),...Object.keys(report.changes)])];
+  $('classTab').hidden=!raw.textContent.includes('"nodes":[[')&&!codeOrder.length;
   $('classTab').onclick=()=>open();
   let data,graph,view,pos,rev=1,root=null,picked=null,panX=0,panY=0,z=1;
   let drag=null,frame=null,autoFit=true;
@@ -19,12 +20,15 @@ const classBoard=(()=>{
     setWalk(false);
     for(const el of [$('mapTools'),document.querySelector('main'),document.querySelector('footer')])el.hidden=true;
     $('home').classList.remove('on');$('home').setAttribute('aria-pressed','false');
+    setPlace('map');
     pane.hidden=false;$('classTab').classList.add('on');$('classTab').setAttribute('aria-pressed','true');
     if(!data){
       data=JSON.parse(raw.textContent);
+      $('classTitle').textContent=$('classTitle').title=$('prTitle').textContent;
       raw.textContent='';
-      if(!Object.keys(changes).length)scope.value='all';
-      else if(!Object.values(changes).some(c=>c!=='removed'))rev=0;
+      const edits=[...Object.values(changes),...Object.values(report.changes)];
+      if(!edits.length)scope.value='all';
+      else if(!edits.some(c=>c!=='removed'))rev=0;
       if(!report.pr_number)scope.options[0].textContent='Changes';
       if(matchMedia('(max-width:850px)').matches)panel(false);
     }
@@ -39,11 +43,12 @@ const classBoard=(()=>{
   function snapshot(){
     folderStack.length=0;
     graph=classSnapshot(data,rev,changes);
+    addChangedCode(graph,report[revision()],codeOrder);
     for(const button of $('classSides').children)button.classList.toggle('on',+button.dataset.rev===rev);
     search.value='';results.hidden=true;
   }
   function build(){
-    view=classScope(graph,scope.value,root,$('classTests').checked,groups);
+    view=classScope(graph,scope.value,root,$('classTests').checked,kinds);
     const total=view.nodes.length;
     drag=null;
     if(grouped&&folderStack.length){
@@ -72,9 +77,9 @@ const classBoard=(()=>{
       counts.set(key,e.lane+1);
     }
     for(const e of view.edges)e.lane-=(counts.get(e.a+'/'+e.b)-1)/2;
-    $('classCount').textContent=plural(size,'type')+' · '+plural(links,'link')+(folders?' · '+pos.size+' groups':'');
+    $('classCount').textContent=plural(size,'card')+' · '+plural(links,'link')+(folders?' · '+pos.size+' groups':'');
     $('classEmpty').hidden=pos.size>0;
-    $('classEmpty').textContent=scope.value==='focus'?'Find a type above to explore its neighborhood.':'No types in this view. Try the other revision or include tests.';
+    $('classEmpty').textContent=scope.value==='focus'?'Find a type above to explore its neighborhood.':'Nothing in this view. Try the other revision or include tests.';
     details();autoFit=true;resize();
   }
   function focus(id){
@@ -108,7 +113,7 @@ const classBoard=(()=>{
   }
   function diff(){
     const n=current();
-    if(n&&patches.has(n.path))showPatch(n.path,n.change?classKey(n):null,true);
+    if(n&&patches.has(n.path))showPatch(n.path,n.change&&n.kind!=='file'?classKey(n):null,n.kind!=='file');
     else if(patches.size)showPatch(patches.keys().next().value);
   }
   function typeButton(parent,n,caption){
@@ -118,6 +123,15 @@ const classBoard=(()=>{
     b.title=n.path+' · L'+n.line;
     b.onclick=()=>select(n.id,true);
     return b;
+  }
+  function codeButtons(keys){
+    for(const key of keys){
+      const b=put(inspect,'button','','diagramItem'),d=report.change_details?.[key];
+      put(b,'strong',method(key));
+      put(b,'small',d&&!reviewNode(key).test?reviewReasons(d):changeName[changeOf(key)]);
+      b.title='Open in Review · '+reviewNode(key).path+' · L'+reviewNode(key).line;
+      b.onclick=()=>{setWalk(true);choose(key)};
+    }
   }
   function details(){
     inspect.replaceChildren();inspect.scrollTop=0;
@@ -132,8 +146,14 @@ const classBoard=(()=>{
       return;
     }
     if(!n){
-      put(inspect,'h2','Types in view');
-      put(inspect,'p','Select a type to trace its links. Drag cards to rearrange them or drag the canvas to pan.','note');
+      const first=scope.value==='changes'?codeOrder.filter(k=>report[revision()].nodes[k]&&!reviewNode(k).test).slice(0,5):[];
+      if(first.length){
+        put(inspect,'h2','Start here');
+        put(inspect,'p','Changes that need the most attention.','note');
+        codeButtons(first);
+      }
+      put(inspect,first.length?'h3':'h2','On this map');
+      put(inspect,'p','Select a card to see its changed code. Drag to rearrange or pan.','note');
       if(large())put(inspect,'p','Zoom in for individual arrows, or search for a type to focus its neighborhood.','largeHint');
       const items=[...view.nodes].sort(compareName);
       for(const item of items.slice(0,100))typeButton(inspect,item);
@@ -148,8 +168,9 @@ const classBoard=(()=>{
     put(actions,'button','Focus','primary').onclick=()=>focus(n.id);
     if(report.type_graph[revision()].nodes[classKey(n)])put(actions,'button','Types ↗').onclick=()=>openTypes(classKey(n),revision());
     if(patches.has(n.path))put(actions,'button','Diff ↗').onclick=diff;
+    if(n.methods){put(inspect,'h3','Changed code · '+n.methods.length);codeButtons(n.methods)}
     for(const incoming of [false,true]){
-      const links=(incoming?n.incoming:n.outgoing).filter(e=>groups.has(e.group)&&($('classTests').checked||!graph.nodes.get(incoming?e.a:e.b).test));
+      const links=(incoming?n.incoming:n.outgoing).filter(e=>kinds.has(e.group)&&($('classTests').checked||!graph.nodes.get(incoming?e.a:e.b).test));
       put(inspect,'h3',(incoming?'Referenced by':'References')+' · '+links.length);
       const holder=put(inspect,'div','');
       let limit=0;
@@ -294,8 +315,8 @@ const classBoard=(()=>{
     b.append(style.label);
     b.title=id==='dependency'?'Type uses, constructors and member accesses':id==='association'?'Explicit ORM relationship annotations':style.label;
     b.onclick=()=>{
-      if(groups.has(id))groups.delete(id);else groups.add(id);
-      b.setAttribute('aria-pressed',String(groups.has(id)));build();
+      if(kinds.has(id))kinds.delete(id);else kinds.add(id);
+      b.setAttribute('aria-pressed',String(kinds.has(id)));build();
     };
   }
   scope.onchange=()=>{
@@ -312,7 +333,12 @@ const classBoard=(()=>{
   $('classPlus').onclick=()=>zoomTo(z*1.25);$('classMinus').onclick=()=>zoomTo(z*.8);
   $('classScale').onclick=()=>zoomTo(1);
   new ResizeObserver(resize).observe(stage);
-  return {open,keydown,diff};
+  function hasStory(){
+    const cards=new Set(Object.keys(changes));
+    for(const key of groups.Code)cards.add(reviewNode(key).path+'#'+method(key).split('.').slice(0,-1).join('.'));
+    return cards.size>1;
+  }
+  return {open,keydown,diff,hasStory};
 })();
 
 
@@ -366,7 +392,7 @@ function drawClass(c,n,p,selected,z,graph){
   c.shadowColor='#14273c12';c.shadowOffsetY=3;c.shadowBlur=5;c.fill();c.shadowColor='transparent';
   c.strokeStyle=selected?'#152638':'#b8c8d7';c.lineWidth=1.2;c.stroke();
   c.fillStyle=selected?'#bdcfe4':tone;c.font='600 12px Arial';
-  const split=n.name.lastIndexOf('.'),owner=n.name.slice(0,split);
+  const split=n.kind==='file'?-1:n.name.lastIndexOf('.'),owner=n.name.slice(0,split);
   c.fillText(diagramText(c,n.kind+(split>=0?'  /  '+owner:''),tint?129:206),13,20);
   if(tint){
     c.fillStyle=selected?'#ffac85':tint;
@@ -375,7 +401,7 @@ function drawClass(c,n,p,selected,z,graph){
   c.font='bold 15px Arial';c.fillStyle=selected?'#fff':'#162d44';
   const name=n.name.slice(split+1);
   if(c.measureText(name).width>classW-25){
-    const parts=name.split(/(?=[A-Z_])/);
+    const parts=name.split(n.kind==='file'?/(?=[.\-_A-Z])/:/(?=[A-Z_])/);
     let first=parts.shift();
     while(parts.length&&c.measureText(first+parts[0]).width<classW-25)first+=parts.shift();
     if(!parts.length){parts.push(first.slice(22));first=first.slice(0,22)}
@@ -385,7 +411,7 @@ function drawClass(c,n,p,selected,z,graph){
   c.fillStyle=selected?'#3b536d':'#e1e8ef';c.fillRect(0,68,classW,1);
   c.fillStyle=selected?'#cadaeb':'#51677b';c.font='12px Menlo, monospace';
   const fields=n.outgoing.filter(e=>e.field),sample=fields[0];
-  const meta=n.members?plural(n.members.length,'type')+' · '+n.changed+' changed':sample?sample.field+' : '+graph.nodes.get(sample.b).name+(fields.length>1?'  +'+(fields.length-1):''):filename(n.path)+' · '+n.line;
+  const meta=n.members?plural(n.members.length,'type')+' · '+n.changed+' changed':n.methods?plural(n.methods.length,'changed method'):sample?sample.field+' : '+graph.nodes.get(sample.b).name+(fields.length>1?'  +'+(fields.length-1):''):filename(n.path)+' · '+n.line;
   c.fillText(diagramText(c,meta,classW-24),13,89);
   c.restore();
 }

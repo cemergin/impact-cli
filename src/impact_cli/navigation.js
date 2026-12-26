@@ -295,7 +295,7 @@ function reviewLinks(path,keys,node){
   relatedLink(bar,'home','Call map',calls,t=>openMap(t.key));
   const types=reviewTypes(path,node,side);
   relatedLink(bar,'typesTab','Types',types,t=>openTypes(t.key,t.side));
-  if(!$('classTab').hidden)relatedLink(bar,'classTab','Class map',types,t=>classBoard.open(t.key,t.side));
+  if(!$('classTab').hidden)relatedLink(bar,'classTab','Change map',types,t=>classBoard.open(t.key,t.side));
   const mod=node?.structure_module??structure?.files?.[side]?.[path];
   if(structure?.module_graph?.[side]?.nodes.some(n=>n.id===mod)){
     relatedLink(bar,'modulesTab','Modules',[{label:mod}],()=>openReviewModule(mod,side));

@@ -299,6 +299,304 @@ export const table = { list: () => fetchOrders() }
         data = compare(units(old), units(new), ["a.ts", "b.py"], 20)
         self.assertEqual(data["file_notes"], {"b.py": "Changes imports"})
 
+    def test_kotlin_calls_follow_declared_types(self):
+        index = Index(
+            units(
+                {
+                    "m/Cart.kt": """package m
+class Cart(val total: Int) {
+    fun fits(limit: Int): Boolean = total < limit
+    fun apply(limit: Int): Cart = this
+    fun save() {}
+}
+class Order(val main: Cart) {
+    fun cart(id: Int): Cart? = main
+}
+fun Cart.fits(limit: Int): Boolean = false
+fun Cart.owed(): Int = 1
+fun count(sql: String): Int = 0
+fun String.count(sql: String): Int = 0
+""",
+                    "e/Use.kt": """package e
+import m.Cart
+import m.Order
+import m.count
+import m.owed
+class Use {
+    fun chained(order: Order) = order.cart(1)?.fits(2)
+    fun property(order: Order) = order.main.owed()
+    fun scoped(cart: Cart) = cart.apply { save() }
+    fun direct(cart: Cart) = cart.apply(3)
+    fun untyped() = things().count { true }
+    private fun Cart.open() = fits(9)
+}
+""",
+                }
+            )
+        )
+        index.link()
+
+        def calls(name):
+            return [
+                (dest.split("#")[1], kind)
+                for dest, _, kind in index.adj["e/Use.kt#Use." + name]
+            ]
+
+        self.assertEqual(
+            calls("chained"), [("Order.cart", "receiver"), ("Cart.fits", "receiver")]
+        )
+        self.assertEqual(calls("property"), [("owed", "extension")])
+        self.assertEqual(calls("direct"), [("Cart.apply", "receiver")])
+        self.assertEqual(calls("open"), [("Cart.fits", "receiver")])
+        self.assertNotIn(("Cart.apply", "receiver"), calls("scoped"))
+        self.assertEqual(calls("untyped"), [])
+
+    def test_interface_calls_reach_implementations_as_possible(self):
+        old = {
+            "app/Step.kt": """package app
+interface Step {
+    fun run(n: Int): Int
+}
+class First : Step {
+    override fun run(n: Int): Int = n
+}
+class Api(val step: Step) {
+    @GetMapping("/a") fun get(): Int = step.run(1)
+}
+""",
+            "src/test/Fake.kt": """package app
+class Fake : Step {
+    override fun run(n: Int): Int = 0
+}
+""",
+        }
+        path = "app/Step.kt"
+        new = {**old, path: old[path].replace("Int = n\n", "Int = n + 1\n")}
+        before, after = units(old), units(new)
+        data = compare(before, after, [path], 20)
+        side = data["after"]
+        self.assertIn(
+            (path + "#Step.run", path + "#First.run", 3, "possible"),
+            [tuple(e) for e in side["edges"]],
+        )
+        self.assertFalse(any("Fake" in key for e in side["edges"] for key in e[:2]))
+        self.assertTrue(side["entries"][0]["possible"])
+        detail = data["change_details"][path + "#First.run"]
+        self.assertEqual(
+            detail["reasons"][:2], ["may reach 1 route", "called through Step"]
+        )
+        api = new[path].replace("step.run(1)", "step.run(2)")
+        certain = compare(after, units({**new, path: api}), [path], 20)
+        self.assertNotIn("possible", certain["after"]["entries"][0])
+        self.assertGreater(
+            certain["change_details"][path + "#Api.get"]["entries_reaching"], 0
+        )
+
+    def test_kotlin_calls_behind_a_prefix_operator_link(self):
+        path = "a/Svc.kt"
+        index = Index(
+            units(
+                {
+                    path: """package a
+class Row {
+    fun saved(): Boolean = true
+    fun size(): Int = 1
+}
+class Repo {
+    fun find(): Row = Row()
+}
+class Svc(val repo: Repo, val row: Row) {
+    fun ready(): Boolean = true
+    fun plain() = !ready()
+    fun own() = !this.ready()
+    fun member() = !row.saved()
+    fun chain() = !repo.find().saved()
+    fun asserted() = !row!!.saved()
+    fun twice() = !!row.saved()
+    fun minus() = -row.size()
+    fun both() = !row.saved() && !ready()
+    fun untyped() {
+        val row = other()
+        if (!row.saved()) return
+    }
+}
+"""
+                }
+            )
+        )
+        index.link()
+        calls = {
+            name: {
+                target.split("#")[1].split("(")[0]
+                for target, *_ in index.adj[f"{path}#Svc.{name}"]
+            }
+            for name in (
+                "plain",
+                "own",
+                "member",
+                "chain",
+                "asserted",
+                "twice",
+                "minus",
+                "both",
+                "untyped",
+            )
+        }
+        self.assertEqual(
+            calls,
+            {
+                "plain": {"Svc.ready"},
+                "own": {"Svc.ready"},
+                "member": {"Row.saved"},
+                "chain": {"Repo.find", "Row.saved"},
+                "asserted": {"Row.saved"},
+                "twice": {"Row.saved"},
+                "minus": {"Row.size"},
+                "both": {"Row.saved", "Svc.ready"},
+                "untyped": set(),
+            },
+        )
+
+    def test_kotlin_untyped_names_hide_properties(self):
+        path = "a/Svc.kt"
+        index = Index(
+            units(
+                {
+                    path: """package a
+class Row {
+    fun save() {}
+}
+class Repo {
+    fun find(): Row = Row()
+}
+fun Any.tag() {}
+class Svc(val repo: Repo) {
+    fun local() {
+        val repo = other()
+        repo.find().save()
+    }
+    fun lambda() = things { repo -> repo.find().save() }
+    fun loop(rows: List<Any>) {
+        for (repo in rows) {
+            repo.find()
+        }
+    }
+    fun pair() {
+        val (repo, n) = other()
+        repo.find()
+    }
+    fun subject() {
+        when (val repo = other()) {
+            else -> repo.find()
+        }
+    }
+    fun extension() {
+        val repo = other()
+        repo.tag()
+    }
+    fun property() = repo.find()
+    fun before() {
+        val repo = repo.find()
+    }
+    fun header() {
+        for (repo in repo.find()) {
+            println()
+        }
+    }
+    fun outside(rows: List<Any>) {
+        rows.map { repo -> repo.hashCode() }
+        repo.find()
+    }
+    fun explicit() {
+        val repo = other()
+        this.repo.find()
+    }
+    fun typed() {
+        val repo: Repo = other()
+        repo.find()
+    }
+}
+"""
+                }
+            )
+        )
+        index.link()
+
+        def calls(name):
+            return [d.split("#")[1] for d, *_ in index.adj[f"{path}#Svc.{name}"]]
+
+        for name in ("local", "lambda", "loop", "pair", "subject"):
+            with self.subTest(name):
+                self.assertEqual(calls(name), [])
+        self.assertEqual(calls("extension"), ["tag"])
+        for name in ("property", "before", "header", "outside", "explicit", "typed"):
+            with self.subTest(name):
+                self.assertEqual(calls(name), ["Repo.find"])
+
+    def test_test_through_an_interface_is_a_possible_test(self):
+        path = "app/Step.kt"
+        old = {
+            path: """package app
+interface Step {
+    fun run(): Int
+}
+class First : Step {
+    override fun run(): Int = 1
+}
+""",
+            "src/test/StepTest.kt": """package app
+class StepTest {
+    fun check(step: Step) {
+        step.run()
+    }
+}
+""",
+        }
+        new = {**old, path: old[path].replace("= 1", "= 2")}
+        data = compare(units(old), units(new), [path], 20)
+        detail = data["change_details"][path + "#First.run"]
+        self.assertEqual(
+            detail["reasons"], ["called through Step", "possible test found"]
+        )
+        self.assertFalse(detail["candidate_test"])
+        self.assertTrue(detail["possible_test"])
+        self.assertEqual(detail["risk"], 5)
+        self.assertIn("0 without a mapped test caller", summary_of(data))
+
+    def test_entry_prefers_a_certain_path_over_a_shorter_possible_one(self):
+        path = "app/Api.kt"
+        old = {
+            path: """package app
+interface Step {
+    fun run(): Int
+}
+class First : Step {
+    override fun run(): Int = 1
+}
+class Api(val step: Step, val first: First) {
+    @GetMapping("/a")
+    fun get() {
+        step.run()
+        one()
+    }
+    fun one() {
+        two()
+    }
+    fun two() {
+        first.run()
+    }
+}
+"""
+        }
+        new = {path: old[path].replace("= 1", "= 2")}
+        data = compare(units(old), units(new), [path], 20)
+        entry = data["after"]["entries"][0]
+        self.assertNotIn("possible", entry)
+        self.assertEqual(
+            [key.split("#")[1] for key in entry["path"]],
+            ["Api.get", "Api.one", "Api.two", "First.run"],
+        )
+
     def test_reasons_explain_the_review_order(self):
         page = "import { price } from './price'\nexport default function Page(){ return price() }"
         shared = {

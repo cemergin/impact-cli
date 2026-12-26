@@ -48,7 +48,9 @@ def overview(side):
                 0,
                 a,
                 e["name"],
-                e["kind"] + " · " + nodes[path[0]]["domain"],
+                e["kind"]
+                + (" · possible · " if e.get("possible") else " · ")
+                + nodes[path[0]]["domain"],
                 "entry",
                 path[0],
             )
@@ -227,7 +229,7 @@ def certificate(data):
     order = data.get("reading_order", [])
     lines = [
         "### Where to start",
-        f"Peak risk {data.get('risk', 0)}/100 · {sum(details[k]['contract_changed'] for k in order)} contract changes · {sum(not details[k]['candidate_test'] for k in order)} without a mapped test caller",
+        f"Peak risk {data.get('risk', 0)}/100 · {sum(details[k]['contract_changed'] for k in order)} contract changes · {sum(not (details[k]['candidate_test'] or details[k].get('possible_test')) for k in order)} without a mapped test caller",
     ]
     if data.get("since"):
         since = data["since"]

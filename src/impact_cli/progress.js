@@ -40,13 +40,17 @@ function reviewCheckbox(parent,path,withText=false){
   box.setAttribute('aria-label','Reviewed file '+path);
   label.title='Mark entire file as reviewed · '+path;
   if(withText)label.append('Reviewed');
-  box.onchange=()=>{
-    if(box.checked)reviewed.add(id);else reviewed.delete(id);
-    try{localStorage.setItem(reviewKey,JSON.stringify([...reviewed]));temporaryReview=false}
-    catch{temporaryReview=true}
-    syncProgress();
-  };
+  box.onchange=()=>markReviewed(path,box.checked);
 }
+function markReviewed(path,done){
+  const id=reviewFiles.get(path);
+  if(!id)return;
+  if(done)reviewed.add(id);else reviewed.delete(id);
+  try{localStorage.setItem(reviewKey,JSON.stringify([...reviewed]));temporaryReview=false}
+  catch{temporaryReview=true}
+  syncProgress();
+}
+const isReviewed=path=>reviewed.has(reviewFiles.get(path));
 window.addEventListener('storage',e=>{
   if(e.key===reviewKey||e.key===null){loadProgress();syncProgress()}
 });

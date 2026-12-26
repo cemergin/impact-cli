@@ -124,17 +124,17 @@ aside{background:#fff;box-shadow:-2px 0 10px #16304705;z-index:1}
 <header id="top">
 <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><g stroke="#ff7545" stroke-width="3.4" fill="none"><path d="M4 5v9c0 5 4 8 9 8h11M4 14h8c4 0 6-3 6-7V4"/><circle cx="4" cy="5" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="24" cy="22" r="2"/></g></svg>Impact</div>
 <div id="project"></div>
-<nav class="views" aria-label="Board views"><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="typesTab" hidden><svg viewBox="0 0 20 20"><path d="m10 2 8 4v8l-8 4-8-4V6zM2 6l8 4 8-4m-8 4v8"/></svg>Types<span id="typeCount"></span></button><button id="classTab" hidden><svg viewBox="0 0 20 20"><rect x="6" y="1" width="8" height="6" rx="1"/><rect x="1" y="13" width="7" height="6" rx="1"/><rect x="12" y="13" width="7" height="6" rx="1"/><path d="M10 7v3M4 13v-3h12v3"/></svg>Class map</button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
+<nav class="views" aria-label="Board views"><button id="classTab" hidden><svg viewBox="0 0 20 20"><rect x="6" y="1" width="8" height="6" rx="1"/><rect x="1" y="13" width="7" height="6" rx="1"/><rect x="12" y="13" width="7" height="6" rx="1"/><path d="M10 7v3M4 13v-3h12v3"/></svg>Change map</button><button id="walkTab"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M8 3v14m3-10h3m-3 4h3"/></svg>Review</button><button id="typesTab" hidden><svg viewBox="0 0 20 20"><path d="m10 2 8 4v8l-8 4-8-4V6zM2 6l8 4 8-4m-8 4v8"/></svg>Types<span id="typeCount"></span></button><button id="modulesTab" hidden><svg viewBox="0 0 20 20"><path d="M2 5h6l2 2h8v9H2zM2 9h16"/></svg>Modules</button><button id="home"><svg viewBox="0 0 20 20"><rect x="2" y="7" width="5" height="6" rx="1"/><rect x="13" y="2" width="5" height="5" rx="1"/><rect x="13" y="13" width="5" height="5" rx="1"/><path d="M7 10h3V4.5h3M10 10v5.5h3"/></svg>Call map</button></nav>
 <span class="spacer"></span><small id="refs"></small>
 <button id="openDiff"><svg viewBox="0 0 20 20"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 3 8 17"/></svg>Code diff <span id="diffCount"></span></button>
 </header>
 <section id="classPane" aria-label="Class diagram" hidden>
   <div class="classTools">
-    <strong>Class diagram</strong>
+    <strong id="classTitle">Change map</strong>
     <div id="classSides" class="segment"><button data-rev="0">Before</button><button data-rev="1">After</button></div>
     <select id="classScope" aria-label="Diagram scope"><option value="changes">PR changes</option><option value="focus">Neighborhood</option><option value="entities">Entities</option><option value="all">All types</option></select>
     <label><input type="checkbox" id="classTests"> Include tests</label>
-    <div id="classFinder"><input type="search" id="classSearch" aria-label="Search all types" autocomplete="off" placeholder="Find a class or interface…"><div id="classResults" hidden></div></div>
+    <div id="classFinder"><input type="search" id="classSearch" aria-label="Search all types" autocomplete="off" placeholder="Find a type or changed file…"><div id="classResults" hidden></div></div>
     <button id="classPanel" aria-controls="classInfo" aria-expanded="true">Details</button>
   </div>
   <div class="classBody">
@@ -197,6 +197,7 @@ const put=(p,tag,txt,cls='')=>{let el=document.createElement(tag);el.className=c
 const colors={added:'#dff6ed',edited:'#ffedd0',removed:'#ffe3e1',relinked:'#ede7ff',context:'#fff'};
 const edgeColors={added:'#58af91',edited:'#e59d33',removed:'#d37774',relinked:'#9171d8',entry:'#7199cd',context:'#b1c2d5'};
 let mode='map', side,graph,zoom=1,x=0,y=0,w,h,drag,selected;
+const openedAt=location.hash;
 const reviewIds=/*REVIEW_IDS*/;
 /*progress*/
 /*prompt*/
@@ -360,9 +361,11 @@ window.onkeydown=e=>{
  if(!$('walk').hidden){
    if(!$('modulePane').hidden){if(e.key==='Escape')setWalk(true);return}
    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='INPUT'){e.preventDefault();toggleRail(true);$('findChange').focus()}
+   reviewShortcut(e);
    if(e.key==='Escape'){collapseRail();if(e.target===$('findChange')){e.target.value='';filterChanges();e.target.blur()}}
  }else if(e.key==='Escape'){mode='map';show(side)}
 };
 initWalkthrough();initStructure();initNavigation();
-if(location.hash==='#class-map'&&!$('classTab').hidden)classBoard.open();
+if(!openPlace(decodePlace(openedAt))&&classBoard.hasStory())classBoard.open();
+window.onhashchange=()=>openPlace(decodePlace(location.hash));
 </script></html>

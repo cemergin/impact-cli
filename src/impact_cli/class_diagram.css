@@ -1,7 +1,7 @@
 #classPane,.classMain{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
 .classTools,.classBody,#classLegend,.classZoom,.classTools label,.classHead,.classActions{display:flex;align-items:center;gap:9px}
 .classTools{padding:12px 20px;border-bottom:1px solid var(--border);flex-wrap:wrap}
-.classTools>strong{font-size:17px;letter-spacing:-.4px;margin-right:10px}
+.classTools>strong{font-size:15px;letter-spacing:-.3px;margin-right:10px;max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .classTools select,.classTools button,.classTools input,.classTools label{font-size:12px}
 .classTools label{gap:4px;white-space:nowrap}
 .classTools select{min-height:32px;padding:5px 10px}

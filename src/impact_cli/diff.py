@@ -2,6 +2,7 @@
 
 from collections import defaultdict, Counter
 from fnmatch import fnmatchcase
+from .overrides import POSSIBLE
 
 
 def module_edges(index):
@@ -159,7 +160,7 @@ def plural(count, word):
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
-def reasons(info, kinds):
+def reasons(info, kinds, certain=True):
     """Say in words what the risk score counts, strongest signal first."""
     found = []
     if info["contract_changed"]:
@@ -167,7 +168,7 @@ def reasons(info, kinds):
         found.append("new entry point" if added else "contract changed")
     if kinds:
         found.append(
-            "reaches "
+            ("reaches " if certain else "may reach ")
             + ", ".join(
                 plural(kinds[k], word) for k, word in ENTRY_WORDS.items() if kinds[k]
             )
@@ -176,10 +177,14 @@ def reasons(info, kinds):
         found.append("spans " + plural(len(info["modules_reaching"]), "module"))
     if info["fan_in"]:
         found.append(plural(info["fan_in"], "direct caller"))
+    if info["called_through"]:
+        found.append("called through " + ", ".join(info["called_through"][:2]))
     if info["call_delta_count"] and info["change_kind"] not in ("added", "removed"):
         found.append(plural(info["call_delta_count"], "changed call"))
     if not info["candidate_test"]:
-        found.append("no test found")
+        found.append(
+            "possible test found" if info["possible_test"] else "no test found"
+        )
     return found
 
 
@@ -205,9 +210,11 @@ def analyze(data, left, right):
     for name, index in [("after", right), ("before", left)]:
         side = data[name]
         nodes = side["nodes"]
-        parents = defaultdict(set)
-        for a, b, *_ in side["edges"]:
+        parents, callers = defaultdict(set), defaultdict(set)
+        for a, b, _, via in side["edges"]:
             parents[b].add(a)
+            if via != POSSIBLE:
+                callers[b].add(a)
         entries = defaultdict(Counter)
         for e in side["entries"]:
             entries[e["path"][0]][e["kind"]] += 1
@@ -218,7 +225,9 @@ def analyze(data, left, right):
             for kind, line, target in node["gaps"]:
                 if kind == "ambiguous":
                     fn = index.symbols[k]
-                    candidates = index.resolve(index.units[fn.path], fn, target)[0]
+                    candidates = index.resolve(index.units[fn.path], fn, target, line)[
+                        0
+                    ]
                     node["ambiguous_candidates"][f"{line}:{target}"] = sorted(
                         candidates
                     )
@@ -226,30 +235,49 @@ def analyze(data, left, right):
                 continue
             info = details[k]
             if "risk" not in info:
-                reachable = closure(parents, k)
-                kinds = sum((entries[r] for r in reachable if r in entries), Counter())
+                reachable = closure(callers, k)
+                possible = closure(parents, k)
+
+                def bindings(keys):
+                    return sum((entries[r] for r in keys if r in entries), Counter())
+
+                direct = bindings(reachable)
+                kinds = direct or bindings(possible)
                 count = sum(kinds.values())
                 modules = {nodes[r]["module"] for r in reachable}
                 tested = any(r in side["test_callers"] for r in reachable)
+                maybe_tested = any(r in side["test_callers"] for r in possible)
                 fan_in, delta = call_impact(data, index, k)
+                through = {
+                    caller
+                    for base, *_ in index.bases[k]
+                    for caller, *_ in index.back.get(base, ())
+                    if not index.units[index.symbols[caller].path].test
+                }
                 score = min(
                     100,
-                    10 * min(count, 4)
+                    (10 if direct else 5) * min(count, 4)
                     + 10 * min(3, len(modules) - 1)
                     + 20 * info["contract_changed"]
-                    + 10 * (not tested)
-                    + 2 * min(fan_in, 5)
+                    + (0 if tested else 5 if maybe_tested else 10)
+                    + 2 * min(fan_in + len(through), 5)
                     + min(delta * (1 if changes[k] in ("added", "removed") else 2), 10),
                 )
                 info.update(
                     entries_reaching=count,
                     modules_reaching=sorted(modules),
                     candidate_test=tested,
+                    possible_test=maybe_tested and not tested,
+                    called_through=sorted(
+                        {index.symbols[b].owner for b, *_ in index.bases[k]}
+                    ),
                     fan_in=fan_in,
                     call_delta_count=delta,
                     risk=0 if node["test"] else score,
                 )
-                info["reasons"] = [] if node["test"] else reasons(info, kinds)
+                info["reasons"] = (
+                    [] if node["test"] else reasons(info, kinds, bool(direct))
+                )
             node.update(change_kind=info["change_kind"], risk=info["risk"])
             if not node["test"] and (name == "after" or k not in right.symbols):
                 ordered.append(k)

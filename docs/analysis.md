@@ -43,15 +43,23 @@ For each changed type, each revision keeps up to two incoming and two outgoing s
 
 The caller picker uses each revision's full reverse index, independently of graph depth. After diffs receive priority, the board can include up to five lines per site or declaration from either snapshot, subject to the preview budget. Files over 2 MB and binary content are skipped. Only the HTML embeds this source.
 
-### Class diagram
+### Change map
 
-The HTML includes an additional index of all named declarations recognized by the type adapters. It uses shared node IDs and records line numbers for each revision separately. The browser reads this index when Class map opens. It can increase the board size on large repositories. The full index stays out of the JSON, prompts and PR comment. It does not change call reachability or risk.
+The HTML includes an additional index of all named declarations recognized by the type adapters. It uses shared node IDs and records line numbers for each revision separately. The browser reads this index when Change map opens. It can increase the board size on large repositories. The full index stays out of the JSON, prompts and PR comment. It does not change call reachability or risk.
 
 Arrows run from the declaring type to its target. A dashed hollow triangle means implements, a solid hollow triangle means extends, and a solid green arrow means a typed field. Dashed dependencies include type uses, construction and member access. Dotted edges show nesting. This is a UML-style code view. It cannot infer a database schema from field names.
 
 Entity recognition uses explicit `@Entity` annotations or decorators and Python classes with an explicit `__tablename__` assignment. Kotlin and TypeScript fields annotated with `OneToOne`, `OneToMany`, `ManyToOne` or `ManyToMany` carry the declared cardinality when their target resolves. No database connection or schema introspection is involved. A bare ID, dynamic association or unresolved external model does not establish a relation.
 
+**PR changes** also has a card for each file with changed functions outside a type. Pink arrows show resolved calls between changed code. A type whose method bodies changed counts as modified on this map even if its declaration did not change.
+
 Views above 100 declarations initially group by folder or name range. Group arrows aggregate references across the visible groups. On large expanded canvases, the overview simplifies long links until a card is selected. Search and the details list provide keyboard access. Dragged positions last until the view is rebuilt.
+
+### Possible links
+
+A call to an interface or an overridable method can run any implementation. Impact links the declared method to each production method that overrides it, with the resolution kind `possible`. Reach through such a link reads **may reach** and adds half as much to the risk score. An entry has `possible: true` when every path to a change within the depth limit needs one. Overrides declared in tests are skipped.
+
+For Kotlin, Impact reads declared parameter, property, receiver and return types to follow `a.b().c()` and extension functions. Inferred types, generics and lambda parameters are not followed, and a local without a declared type hides a property with the same name. An extension on an unknown receiver links only when it is imported or in the same file, and never for names common in the standard library, such as `count`.
 
 ### Reading unresolved calls
 
@@ -69,7 +77,7 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 | --- | --- |
 | Reachable entry bindings and additional modules | 10 per binding up to 40, plus 10 per additional module up to 30 |
 | Contract change | 20 for an edited signature or route, a rename, a removal, or a new entry binding. A new helper alone earns no contract points. |
-| No mapped test caller | 10 |
+| No mapped test caller | 10, or 5 when a test reaches the change only through a `possible` link. `possible_test` is then true. |
 | `fan_in` | 2 per distinct direct production caller up to 10. Excludes self-calls and uses the full index, independent of display depth. |
 | `call_delta_count` | 2 per gained or lost outgoing link for existing symbols, 1 per outgoing link on an added or removed symbol, up to 10. Multiple sites with the same target and resolution kind count once. |
 

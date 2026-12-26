@@ -167,3 +167,40 @@ for(const [ns,es,r] of [[focus.nodes,focus.edges,root],[nodes,links,null],[folde
             check=True,
             text=True,
         )
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for board logic")
+    def test_changed_functions_have_cards_and_call_links(self):
+        files = {
+            "a.py": "from b import helper\nclass Box:\n    def run(self): return helper()\n",
+            "b.py": "def helper(): return other()\ndef other(): return 1\n",
+        }
+        data, diagram = analyze({}, files)
+        script = (ROOT / "src/impact_cli/class_layout.js").read_text()
+        checks = """
+const assert=require('node:assert/strict');
+const graph=classSnapshot(data,1,changes);
+addChangedCode(graph,side,Object.keys(side.nodes));
+const cards=[...graph.nodes.values()],box=cards.find(n=>n.name==='Box'),file=cards.find(n=>n.name==='b.py');
+assert.deepEqual(box.methods,['a.py#Box.run']);
+assert.deepEqual(file.methods,['b.py#helper','b.py#other']);
+assert.equal(file.change,'added');
+const kinds=new Set(Object.keys(classStyles)),view=classScope(graph,'changes',null,false,kinds);
+assert.equal(view.nodes.length,2);
+assert.deepEqual(view.edges.map(e=>[e.a,e.b,e.kind,e.lines]),[[box.id,file.id,'calls',[3]]]);
+kinds.delete('calls');
+assert.equal(classScope(graph,'changes',null,false,kinds).edges.length,0);
+"""
+        subprocess.run(
+            ["node", "-"],
+            input="const data="
+            + json.dumps(diagram)
+            + ",side="
+            + json.dumps(data["after"])
+            + ",changes="
+            + json.dumps(data["type_graph"]["changes"])
+            + ";\n"
+            + script
+            + checks,
+            check=True,
+            text=True,
+        )

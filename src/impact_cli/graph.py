@@ -5,7 +5,10 @@ import posixpath
 import sys
 from .config import stems, label
 from .outline import file_notes
+from .kotlin import KotlinTypes
+from .overrides import POSSIBLE, link_overrides
 from .screens import file_routes
+from .type_graph import Types
 from collections import defaultdict, deque, Counter
 from pathlib import PurePosixPath
 
@@ -68,6 +71,8 @@ class Index:
             if fn.listener and len(self.queues[fn.listener]) == 1:
                 msg, q = self.queues[fn.listener][0]
                 self.listeners[msg].append((key, q))
+        self.types = Types(self)
+        self.kotlin = KotlinTypes(self)
         located = file_routes(self)
         self.routes = {
             key: fn.routes + located.get(key, []) for key, fn in self.symbols.items()
@@ -149,7 +154,15 @@ class Index:
             }
         )
 
-    def resolve(self, u, f, target):
+    def resolve(self, u, f, target, line=None):
+        if f"{line}:{target}" in f.untyped:
+            return self.kotlin.resolve(u, f, target, True) or ([], "parameter")
+        options, kind = self.resolve_name(u, f, target)
+        if not options and u.lang == "kotlin" and kind != "parameter":
+            return self.kotlin.resolve(u, f, target) or (options, kind)
+        return options, kind
+
+    def resolve_name(self, u, f, target):
         parts = target.split(".")
         name = parts.pop()
         explicit = bool(parts and parts[0] in ("self", "this", "cls"))
@@ -254,9 +267,11 @@ class Index:
             if not target:
                 yield "dynamic", line, "<expression>"
                 continue
-            options, kind = self.resolve(unit, fn, target)
+            options, kind = self.resolve(unit, fn, target, line)
             if len(options) > 1:
                 yield "ambiguous", line, target
+            elif not options and "(" in target:
+                yield "dynamic", line, "<expression>"
             elif not options:
                 yield self.gap_kind(unit, fn, target, kind), line, target
         for msg, line in (
@@ -282,7 +297,7 @@ class Index:
                 if not target:
                     self.unknown[key] += 1
                     continue
-                options, kind = self.resolve(u, fn, target)
+                options, kind = self.resolve(u, fn, target, line)
                 if len(options) == 1:
                     add(key, options[0], line, kind)
                 else:
@@ -303,6 +318,7 @@ class Index:
                     add(key, dest, line, "SQS " + q)
                 else:
                     self.unknown[key] += 1
+        self.bases, self.overrides = link_overrides(self)
 
 
 def describe(index, s):
@@ -319,17 +335,36 @@ def describe(index, s):
     )
 
 
+def certain_steps(index, seeds, depth):
+    """Next step toward a change for callers that need no possible link."""
+    seen = {k: 0 for k in sorted(seeds)}
+    next_step = {}
+    pending = deque(seen)
+    while pending:
+        key = pending.popleft()
+        if seen[key] >= depth:
+            continue
+        for caller, *_ in sorted(index.back.get(key, ())):
+            if caller in seen or index.units[index.symbols[caller].path].test:
+                continue
+            seen[caller] = seen[key] + 1
+            next_step[caller] = key
+            pending.append(caller)
+    return next_step
+
+
 def slice_graph(index, seeds, depth):
     # A multi-source search records shortest paths to a change without enumerating all paths.
     seen = {k: 0 for k in sorted(seeds)}
     pending = deque(seen)
     next_step = {}
+    possible = set()
     cut = set()
     tests = set()
     test_callers = defaultdict(set)
     while pending:
         key = pending.popleft()
-        for caller, line, kind in sorted(index.back.get(key, ())):
+        for caller, line, kind in sorted([*index.back.get(key, ()), *index.bases[key]]):
             if index.units[index.symbols[caller].path].test:
                 tests.add(caller)
                 test_callers[key].add(caller)
@@ -341,7 +376,10 @@ def slice_graph(index, seeds, depth):
                 continue
             seen[caller] = seen[key] + 1
             next_step[caller] = key
+            if kind == POSSIBLE:
+                possible.add(caller)
             pending.append(caller)
+    certain = certain_steps(index, seeds, depth)
     nodes = {}
     origins = []
     gap_counts = Counter()
@@ -369,15 +407,19 @@ def slice_graph(index, seeds, depth):
                 True,
             ):
                 continue
+            steps = certain if key in certain else next_step
             path = [key]
-            while path[-1] in next_step:
-                path.append(next_step[path[-1]])
-            origins.append(dict(name=route, line=line, kind=kind, path=path))
+            while path[-1] in steps:
+                path.append(steps[path[-1]])
+            entry = dict(name=route, line=line, kind=kind, path=path)
+            if steps is next_step and possible.intersection(path[:-1]):
+                entry["possible"] = True
+            origins.append(entry)
     edges = sorted(
         {
             (a, b, line, kind)
             for a in seen
-            for b, line, kind in index.adj.get(a, ())
+            for b, line, kind in [*index.adj.get(a, ()), *index.overrides[a]]
             if b in seen
         }
     )
@@ -427,7 +469,7 @@ def diff_calls(index, changed_files, changes):
                     and index.symbols[dest].name == name
                 ]
             else:
-                options, _ = index.resolve(index.units[fn.path], fn, target)
+                options, _ = index.resolve(index.units[fn.path], fn, target, call_line)
             if len(options) == 1 and options[0] in changes:
                 spans[fn.path][line].add(
                     (end - len(name.encode()), end, name, options[0])
@@ -472,7 +514,14 @@ def references(index, paths, side):
                 via=kind,
                 test=index.units[index.symbols[a].path].test,
             )
-            for a, at, kind in sorted(set(index.back.get(key, ())))
+            for a, at, kind in sorted(
+                set(index.back.get(key, ()))
+                | {
+                    (caller, at, POSSIBLE)
+                    for base, *_ in index.bases[key]
+                    for caller, at, _ in index.back.get(base, ())
+                }
+            )
         ]
     side["definitions"] = {path: dict(lines) for path, lines in definitions.items()}
     side["references"] = sites
