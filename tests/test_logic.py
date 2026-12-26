@@ -5,7 +5,13 @@ import subprocess
 import unittest
 
 from impact_cli.graph import compare
-from impact_cli.logic import compare_steps, logic, read_functions
+from impact_cli.logic import (
+    checks_before,
+    compare_steps,
+    hop_checks,
+    logic,
+    read_functions,
+)
 from impact_cli.render import report_files
 from impact_cli.syntax import parse
 
@@ -227,7 +233,142 @@ class CompareSteps(unittest.TestCase):
         )
 
 
+class ChecksBefore(unittest.TestCase):
+    def before(self, body, name="pay"):
+        found = next(iter(read_functions((CLASS % body).encode()).values()))
+        line = next(
+            i
+            for i, row in enumerate((CLASS % body).split("\n"), 1)
+            if name + "(" in row
+        )
+        checks = checks_before(found, line, name)
+        return checks if checks is None else [c.text for c in checks]
+
+    def test_early_exits_and_enclosing_branches(self):
+        self.assertEqual(
+            self.before(
+                """fun a() {
+    val order = repo.load(id) ?: return missing()
+    if (order.late) log(order)
+    require(order.total > 0)
+    if (order.paid) return
+    if (user.admin) {
+        for (item in order.items) {
+            if (item.free) continue
+            pay(item)
+        }
+    }
+    if (order.after) return
+}"""
+            ),
+            [
+                "if repo.load(id) is null → return missing()",
+                "require(order.total > 0)",
+                "if order.paid → return",
+                "if user.admin",
+                "for (item in order.items)",
+                "if item.free → continue",
+            ],
+        )
+
+    def test_else_and_when_name_the_whole_choice(self):
+        self.assertEqual(
+            self.before(
+                "fun a() {\n if (x) return\n else if (y) stop() else\n pay(1)\n}"
+            ),
+            ["if x → else if y → else"],
+        )
+        self.assertEqual(
+            self.before(
+                """fun a() {
+    when (state) {
+        Closed -> return
+        Open -> note()
+    }
+    when (kind) {
+        Card -> pay(1)
+        Cash -> return
+    }
+}"""
+            ),
+            ["when state → Closed → return", "when kind → Card"],
+        )
+
+    def test_exits_inside_try_and_work_inside_lambdas(self):
+        self.assertEqual(
+            self.before(
+                """fun a() {
+    try {
+        if (x) return
+    } catch (e: Timeout) { retry() }
+    queue.later {
+        pay(1)
+    }
+}"""
+            ),
+            ["if x → return", "queue.later { … }"],
+        )
+
+    def test_a_call_inside_a_check_or_return_is_located(self):
+        self.assertEqual(
+            self.before("fun a(): Int {\n if (x) return 0\n return pay(1)\n}"),
+            ["if x → return 0"],
+        )
+        self.assertEqual(self.before("fun a() {\n if (!r.pay(1)) return\n}"), [])
+
+    def test_a_missing_call_is_unknown_not_unchecked(self):
+        found = next(
+            iter(read_functions((CLASS % "fun a() { go() }").encode()).values())
+        )
+        self.assertIsNone(checks_before(found, 3, "pay"))
+
+
 class Report(unittest.TestCase):
+    def hops(self, old, new):
+        ports = "\nclass Repo { fun save() { log(%d) } }\nclass Ledger\nclass Gateway\n"
+        pair = [
+            ((CLASS % body) + ports % i).encode() for i, body in enumerate((old, new))
+        ]
+        units = [{PATH: parse(PATH, raw)} for raw in pair]
+        data = compare(*units, [PATH], 20)
+        found = hop_checks(data, {PATH: tuple(pair)})
+        return found.get(PATH + "#Refunds.a", {}).get(PATH + "#Repo.save")
+
+    def test_hops_compare_checks_in_front_of_the_same_call(self):
+        hop = self.hops(
+            "fun a() { if (x) return\n repo.save() }",
+            "fun a() { if (x || y) return\n if (z) return\n repo.save() }",
+        )
+        self.assertEqual(
+            [(s, a and a["text"], b and b["text"]) for s, a, b in hop["rows"]],
+            [
+                ("edited", "if x → return", "if x || y → return"),
+                ("added", None, "if z → return"),
+            ],
+        )
+
+    def test_a_link_to_an_override_is_not_a_call(self):
+        source = b"""package a
+interface Port {
+    fun send()
+}
+class Mail : Port {
+    override fun send() { smtp() }
+}
+class Use(val port: Port) {
+    fun go() { port.send() }
+}
+"""
+        data = compare({}, {PATH: parse(PATH, source)}, [PATH], 20)
+        self.assertIn("possible", {edge[3] for edge in data["after"]["edges"]})
+        found = hop_checks(data, {PATH: (b"", source)})
+        self.assertEqual(list(found), [PATH + "#Use.go"])
+
+    def test_a_call_in_one_revision_has_no_comparison(self):
+        hop = self.hops("fun a() { }", "fun a() { if (x) return\n repo.save() }")
+        self.assertEqual(hop["only"], "after")
+        self.assertEqual([row[0] for row in hop["rows"]], ["same"])
+
     def report(self, old, new, path=PATH):
         units = [{path: parse(path, raw)} if raw else {} for raw in (old, new)]
         data = compare(*units, [path], 20)
@@ -262,7 +403,7 @@ class Report(unittest.TestCase):
             (CLASS % (body % c)).encode() for c in ("x", "</script><img src=x>")
         )
         data, found = self.report(old, new)
-        files = report_files(data, logic=found)
+        files = report_files(data, logic={"functions": found})
         self.assertNotIn(b"</script><img", files["board.html"])
         self.assertIn(b"img src=x", files["board.html"])
         self.assertNotIn(b"img src=x", files["impact.json"])
@@ -288,6 +429,8 @@ assert.deepEqual(out.flatMap(r=>r.hidden||[r]),rows);
 assert.deepEqual(changedPart('send(id, a)','send(id, b, a)'),[9,9,12]);
 assert.deepEqual(changedPart('if order.paid','if order.paid && sent'),[13,13,21]);
 assert.deepEqual(changedPart('aa','aaa'),[0,2,3]);
+logicData.hops={a:{b:{rows:[['edited',{kind:'check'},{kind:'check'}],['same',{kind:'check'},{kind:'check'}],['added',null,{kind:'call'}]]}},b:{c:{unread:true}}};
+assert.equal(hopChanges(['a','b','c','d']),1);
 """
         subprocess.run(
             ["node", "-"], input=setup + script + harness, text=True, check=True

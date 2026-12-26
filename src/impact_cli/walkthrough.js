@@ -414,7 +414,9 @@ function renderPath(panel,entry){
     put(b,'strong',node?.label||method(id));
     put(b,'small',filename(node.path)+' · L'+line);
     b.onclick=()=>choose(id);
+    if(next)hopChecks(container,id,next);
   });
+  if(entry.steps.some((id,i)=>logicData.hops?.[id]?.[entry.steps[i+1]]))put(container,'p','Checks are read inside each function on this path. A removed check is gone from that place. Other code may still check the same thing.','hopNote');
   if(entry.prior&&entry.status){
     const old=put(panel,'details','','oldPath');
     put(old,'summary','See previous path');renderPath(old,entry.prior);

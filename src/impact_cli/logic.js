@@ -73,8 +73,41 @@ function logicRows(parent,rows){
   }
 }
 
+function logicTitles(body){
+  if(logicMode!=='side')return;
+  const titles=put(body,'div','','logicRow logicTitles');
+  put(titles,'span','Before');put(titles,'span','After');
+}
+
+const hopChanges=(steps)=>steps.slice(1).reduce((n,b,i)=>{
+  const hop=logicData.hops?.[steps[i]]?.[b];
+  return n+(hop?.rows||[]).filter(([state,x,y])=>state!=='same'&&(x||y).kind==='check').length;
+},0);
+
+// A hop is absent when Impact does not read the caller's language.
+function hopChecks(parent,a,b){
+  const hop=logicData.hops?.[a]?.[b];
+  if(!hop)return;
+  const box=put(parent,'div','','hopChecks');
+  if(hop.unread){put(box,'p','Could not find this call in the source, so its checks are unknown.','hopNote');return}
+  if(hop.only)put(box,'p',hop.only==='after'?'This call is new.':'This call was removed.','hopNote');
+  if(!hop.rows.length){put(box,'p','No check found before this call in '+methodParts(a)[1]+'.','hopNote');return}
+  const paired=!hop.only&&hop.rows.some(r=>r[0]!=='same');
+  const body=put(box,'div','');
+  box.redraw=()=>{
+    body.replaceChildren();
+    body.className='logicBody '+(paired?logicMode:'one');
+    if(paired)logicTitles(body);
+    for(const row of hop.rows){
+      if(paired)logicRow(body,row);
+      else logicStep(put(body,'div','','logicRow'),row[2],'same','after');
+    }
+  };
+  box.redraw();
+}
+
 function logicView(parent,key){
-  const found=logicData[key];
+  const found=logicData.functions?.[key];
   if(!found)return;
   if(found.unread){put(parent,'p','Impact could not read the logic of this function. Use the diff.','emptyText');return}
   const rows=found.rows,changed=rows.filter(r=>r[0]!=='same').length;
@@ -94,10 +127,7 @@ function logicView(parent,key){
       for(const [,a,b] of rows)logicStep(put(body,'div','','logicRow'),a||b,'same','after');
       return;
     }
-    if(logicMode==='side'){
-      const titles=put(body,'div','','logicRow logicTitles');
-      put(titles,'span','Before');put(titles,'span','After');
-    }
+    logicTitles(body);
     logicRows(body,foldLogic(rows));
   }
   if(!oneSided){
@@ -106,7 +136,7 @@ function logicView(parent,key){
       const b=put(modes,'button',label);
       const mark=()=>{const on=logicMode===mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))};
       mark();
-      b.onclick=()=>{logicMode=mode;for(const other of modes.children)other.mark();draw()};
+      b.onclick=()=>{logicMode=mode;for(const other of modes.children)other.mark();draw();for(const hop of document.querySelectorAll('.hopChecks'))hop.redraw?.()};
       b.mark=mark;
     }
   }

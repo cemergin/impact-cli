@@ -154,19 +154,23 @@ function pathSelector(caption,paths,n){
   const group=put(caption,'div','','pathSelect');
   const toggle=put(group,'button',plural(paths.length,'entry path'),'traceToggle');
   const select=put(group,'select','');
+  const count=put(group,'span','','hopCount');
   select.setAttribute('aria-label','Select entry path');
   paths.forEach((entry,i)=>put(select,'option',entry.name+(entry.status?' · '+entry.status:'')).value=String(i));
   const trail=put($('story'),'div','','traceStrip');trail.hidden=true;
   function draw(open){
     toggle.setAttribute('aria-expanded',String(open));
     trail.hidden=!open;trail.replaceChildren();
+    const entry=paths[Number(select.value)],changed=hopChanges(entry.steps);
+    count.textContent=changed?plural(changed,'check')+' changed on this path':'';
     if(!open)return;
-    const entry=paths[Number(select.value)];
     renderPath(trail,entry);
   }
   select.onchange=()=>draw(true);
   toggle.onclick=()=>draw(trail.hidden);
-  draw(false);
+  const first=paths.findIndex(p=>hopChanges(p.steps)>0);
+  if(first>0)select.value=String(first);
+  draw(first>=0);
 }
 function unresolvedColumn(col,gaps){
   const revision=report.after.nodes[focusKey]?'after':'before';

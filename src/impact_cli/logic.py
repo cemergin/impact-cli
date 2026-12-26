@@ -3,12 +3,15 @@
 Steps quote source, so they belong in the offline board and never in impact.json.
 """
 
+from collections import defaultdict
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
+from functools import lru_cache
 import re
 
 from .kotlin import STANDARD
+from .overrides import POSSIBLE
 from .patches import MAX_FILE_BYTES
 from .source import blobs
 from .syntax import SCOPE_FUNCTIONS, at, grammar, kotlin_chain, text
@@ -30,6 +33,7 @@ class Step:
     kind: str
     text: str
     line: int
+    last: int
     depth: int
     parent: int
 
@@ -70,8 +74,9 @@ class Reader:
         self.depth = 0
         self.parent = -1
 
-    def add(self, kind, node, line):
-        self.steps.append(Step(kind, line, at(node), self.depth, self.parent))
+    def add(self, kind, node, line, end=None):
+        last = (end or node).end_point[0] + 1
+        self.steps.append(Step(kind, line, at(node), last, self.depth, self.parent))
         return len(self.steps) - 1
 
     @contextmanager
@@ -81,8 +86,8 @@ class Reader:
         yield
         self.depth, self.parent = outer
 
-    def nest(self, kind, node, line, *body):
-        with self.inside(self.add(kind, node, line)):
+    def nest(self, kind, node, line, *body, end=None):
+        with self.inside(self.add(kind, node, line, end)):
             for n in body:
                 self.read(n)
 
@@ -137,7 +142,8 @@ class Reader:
                 parts.setdefault(part, child)
         self.condition(parts["if"])
         body = [parts["then"]] if "then" in parts else []
-        self.nest("check", node, f"{prefix}if {words(parts['if'])}", *body)
+        line = f"{prefix}if {words(parts['if'])}"
+        self.nest("check", node, line, *body, end=parts["if"])
         other = parts.get("else")
         if other is None:
             return
@@ -288,6 +294,7 @@ def read_function(node):
     return reader.steps
 
 
+@lru_cache(256)
 def read_functions(data):
     """Steps of each function by the line it starts on. None means it cannot be read."""
     result = {}
@@ -298,6 +305,77 @@ def read_functions(data):
             result[at(node)] = read_function(node)
         stack.extend(reversed(node.named_children))
     return result
+
+
+def checks_before(steps, line, name):
+    """Checks in one function that decide whether the call to `name` is reached.
+
+    None means the call was not found. An empty list means no check was found.
+    """
+    called = re.compile(rf"\b{re.escape(name)}\b")
+    sites = [
+        i
+        for i, s in enumerate(steps)
+        if s.line <= line <= s.last and called.search(s.text)
+    ]
+    if not sites:
+        return None
+    at_step = min(sites, key=lambda i: (steps[i].last - steps[i].line, -i))
+    below = defaultdict(list)
+    for i, step in enumerate(steps):
+        below[step.parent].append(i)
+    found = []
+
+    def add(i, line):
+        found.append(replace(steps[i], text=line, depth=0, parent=-1))
+
+    def label(i):
+        """Name the whole choice, as in `if a → else if b → else`."""
+        siblings = below[steps[i].parent]
+        parts = [steps[i].text]
+        k = siblings.index(i)
+        while steps[siblings[k]].text.startswith("else") and k:
+            k -= 1
+            if steps[siblings[k]].kind == "check":
+                parts.insert(0, steps[siblings[k]].text)
+        parent = steps[i].parent
+        if parent >= 0 and is_when(steps[parent]):
+            parts = [steps[parent].text, steps[i].text]
+        return " → ".join(parts), siblings[k]
+
+    def passed(i):
+        step = steps[i]
+        inner = below[i]
+        if step.kind == "block" and step.text == "try" or is_when(step):
+            for child in inner:
+                passed(child)
+        elif (
+            step.kind == "check" and not inner and re.match("require|check", step.text)
+        ):
+            add(i, step.text)
+        elif step.kind == "check" and inner and steps[inner[-1]].kind == "exit":
+            add(i, label(i)[0] + " → " + steps[inner[-1]].text)
+
+    path = [at_step]
+    while steps[path[0]].parent >= 0:
+        path.insert(0, steps[path[0]].parent)
+    for i in path:
+        parent = steps[i].parent
+        first = i
+        if steps[i].kind == "check":
+            first = label(i)[1]
+        if parent < 0 or not is_when(steps[parent]):
+            for sibling in below[parent]:
+                if sibling < first:
+                    passed(sibling)
+        if i == at_step or is_when(steps[i]) or steps[i].text in ("try", "finally"):
+            continue
+        add(i, label(i)[0] if steps[i].kind == "check" else steps[i].text)
+    return found
+
+
+def is_when(step):
+    return step.kind == "check" and re.match(r"when\b", step.text) is not None
 
 
 def compare_steps(old, new):
@@ -401,13 +479,46 @@ def logic(data, sources):
     return result
 
 
-def changed_sources(repo, trees, local, data):
-    """Both versions of each changed Kotlin file."""
+def hop_checks(data, sources):
+    """For each call on a path to a change, the checks in front of it, compared."""
+    sides = {}
+    for i, side in enumerate(("before", "after")):
+        nodes, calls = data[side]["nodes"], sides.setdefault(side, {})
+        for caller, target, line, via in data[side]["edges"]:
+            a, b = nodes.get(caller), nodes.get(target)
+            if not a or not b or a["test"] or a["path"] not in sources:
+                continue
+            # A possible link joins a method to its override. It is not a call.
+            if via == POSSIBLE or (caller, target) in calls:
+                continue
+            steps = read_functions(sources[a["path"]][i]).get(a["line"])
+            name = b["label"].rsplit(".", 1)[-1]
+            calls[caller, target] = (
+                None if steps is None else checks_before(steps, line, name)
+            )
+    result = {}
+    for caller, target in sorted(sides["before"].keys() | sides["after"].keys()):
+        versions = [sides[s].get((caller, target), ()) for s in ("before", "after")]
+        hop = result.setdefault(caller, {})[target] = {}
+        if None in versions:
+            hop["unread"] = True
+            continue
+        alone = [s for s in ("before", "after") if (caller, target) not in sides[s]]
+        rows = compare_steps(*map(list, versions))
+        if alone:
+            hop["only"] = "after" if alone == ["before"] else "before"
+            rows = [("same", a or b, a or b) for _, a, b in rows]
+        hop["rows"] = [[s, short(a), short(b)] for s, a, b in rows]
+    return result
+
+
+def kotlin_sources(repo, trees, local, data):
+    """Both versions of each Kotlin file in the review."""
     paths = {
         n["path"]
         for side in ("before", "after")
-        for k in data["changes"]
-        if (n := data[side]["nodes"].get(k)) and n["path"].endswith((".kt", ".kts"))
+        for n in data[side]["nodes"].values()
+        if not n["test"] and n["path"].endswith((".kt", ".kts"))
     }
     oids = {tree[p] for tree in trees for p in paths if p in tree}
     stored = dict(blobs(repo, sorted(o for o in oids if not o.startswith("local-"))))

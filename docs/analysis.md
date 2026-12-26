@@ -61,6 +61,8 @@ For each changed production function in Kotlin, the board lists checks, calls, e
 
 This describes source text, not behavior. Two checks that mean the same but are written differently show as edited or as removed and added. Renaming a loop variable shows as edited. Collection helpers without arguments and constructors are left out, as are new local values that call nothing, so check the diff for those. Functions declared inside another function or object appear as `not read`. If the parser finds a syntax error in the function, the board says that it could not read it. Other languages have no Logic view yet.
 
+For each call on an entry path, the board also lists what decides whether that call is reached inside its own function: earlier checks that exit, and the branches, loops and lambdas around it. Failed `require` and `check` calls count as exits. This is a reading of one function at a time. It does not combine conditions across functions, and a removed check may still exist elsewhere. When a function calls the same target more than once, only the first call is described. When the call cannot be located, the checks read as unknown. Links from a method to its overrides are not calls and carry no checks.
+
 The steps quote source, so they exist only in the HTML. They stay out of the JSON, prompts and PR comment, and do not affect risk.
 
 ### Possible links

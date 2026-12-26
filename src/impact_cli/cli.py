@@ -14,7 +14,7 @@ from . import cache, check, github, history, pr_writer, prompt, quality, query
 from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
-from .logic import changed_sources, logic
+from .logic import hop_checks, kotlin_sources, logic
 from .render import report_files, summary
 from .references import excerpts
 from .store import Facts
@@ -370,13 +370,17 @@ def analyze(args, repo, state, repeat=False):
             data["history"] = history.signals(repo, data, args.history_commits)
         data["test_commands"] = check.commands(repo, data)
         data["receipts"] = check.receipts(repo, state, data)
+        sources = kotlin_sources(repo, trees, local, data)
         files = report_files(
             data,
             patches,
             trees=trees,
             snippets=excerpts(repo, trees, local, data, patches),
             diagram=diagram,
-            logic=logic(data, changed_sources(repo, trees, local, data)),
+            logic={
+                "functions": logic(data, sources),
+                "hops": hop_checks(data, sources),
+            },
         )
         cache.save(manifest, key, out, files)
     else:
