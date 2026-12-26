@@ -13,6 +13,8 @@
 .logicStep.exit .logicMark{background:var(--mark)}
 .logicStep.loop .logicMark,.logicStep.block .logicMark,.logicStep.unread .logicMark{border-radius:2px}
 .logicStep.set .logicMark{height:0;border-radius:0}
+.logicStep.render .logicMark{width:4px;height:8px;border-width:1.5px 0 1.5px 1.5px;border-radius:0;margin-right:4px}
+.logicStep.function .logicMark{border-radius:2px;border-style:dashed}
 .logicStep.added,.logicStep.edited.after{--mark:#19714f;background:#e5f6ee}
 .logicStep.removed,.logicStep.edited.before{--mark:#b3364a;background:#ffeef0}
 .logicStep.moved{background:#f1edff;--mark:#6945c0}
