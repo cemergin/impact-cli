@@ -370,7 +370,7 @@ class Types:
 
 
 def compare_types(left, right, diagram=None):
-    a, b = Types(left), Types(right)
+    a, b = left.types, right.types
     changes = {}
     for key in sorted(a.nodes.keys() | b.nodes.keys()):
         if key not in a.nodes:

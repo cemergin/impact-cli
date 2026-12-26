@@ -63,17 +63,26 @@ function compareLinks(key,dir){
   return result.sort((x,y)=>Number(x.kind==='kept')-Number(y.kind==='kept')||Number(x.kind==='lost')-Number(y.kind==='lost')||x.lines[0]-y.lines[0]||keyOrder(x.id,y.id));
 }
 function pathsTo(index,key) {
-  const next=new Map([[key,null]]),todo=[key];
-  for(const dest of todo){
-    for(const caller of index.incoming.get(dest)?.keys()||[]){
-      if(next.has(caller)||index.s.nodes[caller]?.test)continue;
-      todo.push(caller);next.set(caller,dest);
+  const next=new Map([[key,null]]);
+  // Certain links first, so a possible link is used only where nothing else reaches.
+  for(const certain of [true,false]){
+    const todo=[...next.keys()];
+    for(const dest of todo){
+      for(const [caller,{via}] of index.incoming.get(dest)||[]){
+        if(next.has(caller)||index.s.nodes[caller]?.test)continue;
+        if(certain&&via.size===1&&via.has('possible'))continue;
+        todo.push(caller);next.set(caller,dest);
+      }
     }
   }
   const paths=index.s.entries.filter(e=>next.has(e.path[0])).map(e=>{
     const steps=[];
     for(let id=e.path[0];id;id=next.get(id))steps.push(id);
-    return {...e,steps,index};
+    const possible=steps.some((id,i)=>{
+      const via=index.outgoing.get(id)?.get(steps[i+1])?.via;
+      return via?.size===1&&via.has('possible');
+    });
+    return {...e,steps,index,possible};
   });
   const tests=new Set();
   for(const k of next.keys())for(const t of index.s.test_callers[k]||[])tests.add(t);
@@ -101,6 +110,51 @@ let category=groups.Code.length?'Code':groups.Tests.length?'Tests':'Files';
 let focusKey=groups[category][0]||null,focusFile=category==='Files'?focusKey:null;
 if(focusFile)focusKey=null;
 let detailTab='Entry points',expanded=new Set(),historyStack=[];
+// The address bar names the current change, so a reload or a copied link returns to it.
+function decodePlace(hash){
+  const [kind,...rest]=hash.slice(1).split('=');
+  try{return {kind,name:decodeURIComponent(rest.join('='))}}catch{return {kind:'',name:''}}
+}
+function setPlace(kind,name){
+  try{history.replaceState(null,'','#'+kind+(name?'='+encodeURIComponent(name):''))}catch{}
+}
+function openPlace({kind,name}){
+  if(kind==='change'&&report.changes[name]){setWalk(true);choose(name)}
+  else if(kind==='file'&&report.changed_files.includes(name)){setWalk(true);setCategory('Files');selectFile(name)}
+  else if((kind==='map'||kind==='class-map')&&!$('classTab').hidden)classBoard.open();
+  else return false;
+  return true;
+}
+function reviewQueue(){
+  const keys=[...groups.Code,...groups.Tests],mapped=new Set(keys.map(k=>reviewNode(k).path));
+  return [...keys.map(key=>({key,path:reviewNode(key).path})),...groups.Files.filter(path=>!mapped.has(path)).map(path=>({path}))];
+}
+function step(by,skip=()=>false){
+  const queue=reviewQueue(),at=queue.findIndex(q=>focusKey?q.key===focusKey:q.path===focusFile);
+  for(let i=1;i<=queue.length;i++){
+    const next=queue[((at<0&&by<0?0:at)+by*i+queue.length*2)%queue.length];
+    if(skip(next.path))continue;
+    if(next.key)choose(next.key);else{setCategory('Files');selectFile(next.path)}
+    return;
+  }
+}
+function reviewedNext(){
+  const path=focusKey?reviewNode(focusKey).path:focusFile;
+  if(!path)return;
+  markReviewed(path,true);
+  step(1,isReviewed);
+}
+function reviewShortcut(e){
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,select,textarea,[contenteditable]'))return;
+  const act={r:reviewedNext,j:()=>step(1),k:()=>step(-1)}[e.key];
+  if(act){e.preventDefault();act()}
+}
+function nextButton(row,path){
+  if(!reviewFiles.has(path))return;
+  const b=put(row,'button','Reviewed, next','reviewNext');put(b,'kbd','r');
+  b.title='Mark '+filename(path)+' reviewed and open the next file’s change. j and k move without marking.';
+  b.onclick=reviewedNext;
+}
 function fillIntro(){
   const pr=report.project&&report.pr_number;
   $('prTitle').textContent=report.pr_title||(pr?'Pull request #'+report.pr_number:report.head==='working tree'?'Working tree changes':'Changes between revisions');
@@ -234,13 +288,14 @@ function addColumn(flow,links,dir){
   put(title,'span',String(links.length));
   const shown=expanded.has(dir)?links:links.slice(0,5);
   for(const {id,kind,lines,via} of shown){
+    const maybe=via.length===1&&via[0]==='possible';
     const btn=put(col,'button','','linkCard '+kind);
-    btn.dataset.kind=kind;btn.dataset.dir=dir;
+    btn.dataset.kind=maybe?'unknown':kind;btn.dataset.dir=dir;
     const [owner,name]=methodParts(id);
     const marker=put(btn,'span',kind==='gained'?'+':kind==='lost'?'−':'','linkMark');
     marker.setAttribute('aria-label',kind==='gained'?'Added call':kind==='lost'?'Removed call':'Existing call');
     const copy=put(btn,'span','','linkCopy');
-    put(copy,'small',owner);
+    put(copy,'small',(maybe?'Possible · ':'')+owner);
     methodText(put(copy,'strong',''),name);
     put(btn,'span','›','chev');
     btn.title=(incoming?reviewNode(id)?.path:reviewNode(focusKey).path)+' · '+lines.map(l=>'L'+l).join(', ')+' · '+via.join(', ');
@@ -282,6 +337,9 @@ function storyTop(title){
 }
 function renderStory(){
   const story=$('story'),pane=$('focusPane');
+  if(!$('walk').hidden&&!$('workspace').hidden){
+    if(focusKey)setPlace('change',focusKey);else if(focusFile)setPlace('file',focusFile);
+  }
   story.replaceChildren();$('evidence').replaceChildren();pane.scrollTop=0;
   if(matchMedia('(max-width:640px)').matches)$('walk').scrollTop=0;
   $('railToggle').textContent='Browse changes · '+(focusKey?filename(reviewNode(focusKey).path):focusFile?filename(focusFile):'Files');
@@ -292,7 +350,7 @@ function renderStory(){
       return;
     }
     const row=storyTop(filename(focusFile));
-    put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);promptButton(row,()=>filePrompt(focusFile));
+    put(row,'span','','spacer');reviewCheckbox(row,focusFile,true);nextButton(row,focusFile);promptButton(row,()=>filePrompt(focusFile));
 
     put(story,'p',focusFile,'filePath');
     const hasTypes=fileTypes(story,focusFile);
@@ -315,7 +373,7 @@ function renderStory(){
     if(count)put(row,'span',(kind==='gained'?'+ ':'− ')+count+' '+label,'callCount '+kind);
   }
   put(row,'span','','spacer');
-  reviewCheckbox(row,n.path,true);promptButton(row,()=>symbolPrompt(focusKey));
+  reviewCheckbox(row,n.path,true);if(report.changes[focusKey])nextButton(row,n.path);promptButton(row,()=>symbolPrompt(focusKey));
   const detail=report.change_details?.[focusKey];
   if(detail&&!n.test)put(story,'p',(changeName[detail.change_kind]||detail.change_kind)+' · '+reviewReasons(detail),'whyLine');
   const via=Object.entries(report.indirect_calls?.[focusKey]||{});
@@ -337,6 +395,7 @@ function renderStory(){
   if(!report.changes[focusKey])put(caption,'span','Context · only connections in this review are shown');
   else if(n.unresolved)put(caption,'button',plural(n.unresolved,'unresolved call')+' ↗','textAction').onclick=()=>openMap(focusKey);
   requestAnimationFrame(drawConnections);
+  logicView($('evidence'),focusKey);
   if(report.changes[focusKey]&&patches.has(n.path))previewDiff($('evidence'),n.path,focusKey);
   evidenceTabs(n,reach);
   reviewLinks(n.path,[focusKey],n);
@@ -355,7 +414,9 @@ function renderPath(panel,entry){
     put(b,'strong',node?.label||method(id));
     put(b,'small',filename(node.path)+' · L'+line);
     b.onclick=()=>choose(id);
+    if(next)hopChecks(container,id,next);
   });
+  if(entry.steps.some((id,i)=>logicData.hops?.[id]?.[entry.steps[i+1]]))put(container,'p','Checks are read inside each function on this path. A removed check is gone from that place. Other code may still check the same thing.','hopNote');
   if(entry.prior&&entry.status){
     const old=put(panel,'details','','oldPath');
     put(old,'summary','See previous path');renderPath(old,entry.prior);
@@ -371,6 +432,7 @@ function showEntries(panel,paths){
     const [tag,...rest]=e.name.split(' ');
     put(label,'span',e.kind==='job'?'JOB':e.kind==='worker'?'QUEUE':tag,'verb '+e.kind);
     put(label,'span',rest.join(' ')||e.name,'entryName');
+    if(e.possible){const p=put(label,'small','Possible','entryStatus');p.title='Goes through an interface or an overridable method. Which implementation runs is decided at runtime.'}
     if(e.status)put(label,'small',e.status,'entryStatus');
     put(label,'small',plural(e.steps.length,'step'));
     put(label,'span','›','chev');
@@ -439,7 +501,10 @@ function setWalk(on){
   for(const el of [$('mapTools'),document.querySelector('main'),document.querySelector('footer')])el.hidden=on;
   $('walkTab').classList.toggle('on',on);$('home').classList.toggle('on',!on);
   $('walkTab').setAttribute('aria-pressed',String(on));$('home').setAttribute('aria-pressed',String(!on));
-  if(on)requestAnimationFrame(drawConnections);
+  if(on){
+    if(focusKey)setPlace('change',focusKey);else if(focusFile)setPlace('file',focusFile);
+    requestAnimationFrame(drawConnections);
+  }
 }
 function openMap(key){
   setWalk(false);

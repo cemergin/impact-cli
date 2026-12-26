@@ -62,7 +62,7 @@ impact analyze --base fded6c8 --head db2fc39 --open
 
 In **Review**, filter by `cli.py` and select **run**. The caller is on the left and the methods `run` calls are on the right. Green links show new calls and dashed red links show removed calls. Here, `run` stopped calling `identify` directly. Follow **analyze** above the graph to see how `run` can still reach `identify`.
 
-Use the shortcuts under the filename to open the selected method in **Call map**, its enclosing type in **Types** or **Class map**, its module in **Modules**, or its patch in **Code diff**. Only related views appear. A menu lets you choose among multiple matches. Removed symbols open in **Before**. Click **Review** to return to the same selection.
+Use the shortcuts under the filename to open the selected method in **Call map**, its enclosing type in **Types** or **Change map**, its module in **Modules**, or its patch in **Code diff**. Only related views appear. A menu lets you choose among multiple matches. Removed symbols open in **Before**. Click **Review** to return to the same selection.
 
 Jump straight to **Entry points**, **Tests**, or **Review notes** from above the graph, even when the diff is long.
 
@@ -86,18 +86,26 @@ Open **Types** and select **Symbol**. The two columns on the left show that `par
 
 The map follows up to two levels in each direction from a changed type. Use **+ more** to show additional branches, **Include tests** for test consumers, and **Before** for deleted types. Unchanged types show the part of the graph retained for this comparison. [See supported relationships and limits](docs/analysis.md#type-relationships).
 
+### What does this change add up to?
+
+The board opens on **Change map**. Each card is a changed type or a file with changed functions, and arrows show how they connect. **Start here** lists the changes that need the most attention. Select a card to list its changed code, then choose a method to read it in **Review**.
+
+For a changed Kotlin, TypeScript or JavaScript function, **Logic** lists its checks, calls, exits and rendered elements before and after. Matching steps share a row and gaps show what is missing. Switch to **Overlaid** to see both versions in one list. The entry path above it shows the checks in front of each call, and opens by itself when one of them changed.
+
+In **Review**, press `r` to mark the file reviewed and open the next one, or `j` and `k` to move between changes. Copy the address to return to the same change.
+
 ### Which classes implement the same interface?
 
-Open **Class map** and search for `Invoice` in the [billing example](examples/Billing.kt). The purple dashed arrows show both `Invoice` and `Subscription` implementing `Payable`. The orange arrow labeled `customer N:1` follows the many-to-one relationship from `Invoice` to `Customer`.
+Open **Change map** and search for `Invoice` in the [billing example](examples/Billing.kt). The purple dashed arrows show both `Invoice` and `Subscription` implementing `Payable`. The orange arrow labeled `customer N:1` follows the many-to-one relationship from `Invoice` to `Customer`.
 
 ![A class diagram with Invoice selected, its customer relationship, and two implementations of Payable.](docs/images/class-map.png)
 
-- **PR changes** starts with changed declarations and their contracts and database associations. **All types** includes unchanged declarations. **Entities** limits the map to recognized entities. The search box can find any declaration in the chosen revision.
+- **PR changes** starts with changed code and its contracts and database associations. **All types** includes unchanged declarations. **Entities** limits the map to recognized entities. The search box can find any declaration in the chosen revision.
 - Click a type to highlight its links and inspect their source lines. Double-click or choose **Focus** to bring its neighbors and other implementations of the same interfaces onto one canvas. Choose **Types** for the two-level view when available.
 - Click legend items to filter arrows. Drag a card to reposition it, drag the background to pan, and use the zoom controls or pinch on a trackpad. **Fit** preserves card positions. **Reset layout** restores the initial arrangement.
 - Large maps start in groups. Open a group, return with **Up**, or choose **Expand all**. Tests are optional. Switch **Before** and **After** to compare revisions.
 
-[How the class diagram resolves relationships](docs/analysis.md#class-diagram)
+[How the change map resolves relationships](docs/analysis.md#change-map)
 
 ### Which calls cross a module boundary?
 
@@ -144,7 +152,7 @@ impact prompt 'edge:impact_cli->impact_cli/provenance'
 
 The JSON includes revision IDs, callers, changed calls, entry paths, and candidate tests without source snippets. Check `base`, `head`, `omitted`, and `limits` before relying on a missing connection. Use `--report /path/to/impact.json` to select a saved comparison.
 
-Markdown prompts for files and methods can include source. Inspect them before sharing. Impact prepares them locally. See [saved report queries](docs/queries.md) and [verification](docs/verification.md) for more ways to inspect the evidence.
+Markdown prompts for files and methods can include source, and so does `impact query logic`, which gives an agent the changed checks, calls and exits of a function. Inspect them before sharing. Impact prepares them locally. See [saved report queries](docs/queries.md) and [verification](docs/verification.md) for more ways to inspect the evidence.
 
 ## Publish a GitHub report
 

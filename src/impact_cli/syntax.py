@@ -432,6 +432,90 @@ def register_js_route(n, functions, unit):
         fn.routes.append((route(match[1], "", path), at(n), "http"))
 
 
+SCOPE_FUNCTIONS = {"also", "apply", "let", "run", "takeIf", "takeUnless", "use"}
+
+
+def scope_call(call, target):
+    """`x.apply { }` runs the standard library's function, not a member `apply(a)`."""
+    return target.rsplit(".", 1)[-1] in SCOPE_FUNCTIONS and not any(
+        c.type == "value_arguments" for c in call.named_children
+    )
+
+
+def kotlin_type(n):
+    if n is not None and n.type == "nullable_type" and n.named_child_count:
+        n = n.named_children[0]
+    if n is None or n.type != "user_type":
+        return ""
+    return ".".join(text(c) for c in n.named_children if c.type == "identifier")
+
+
+def kotlin_chain(n):
+    """Write a callee as `a.b().c`, dropping arguments. Empty if it is not a chain."""
+    parts = []
+    while len(parts) < 24:
+        called = ""
+        # The grammar reads `!a.b()` as `(!a).b()`.
+        while n.type == "unary_expression" and (
+            not n.children[0].is_named or n.text.endswith(b"!!")
+        ):
+            n = n.named_children[0]
+        if n.type == "call_expression" and n.named_child_count:
+            called = "()"
+            n = n.named_children[0]
+        if n.type in ("identifier", "this_expression"):
+            return ".".join([text(n) + called, *reversed(parts)])
+        if n.type != "navigation_expression" or n.named_child_count != 2:
+            return ""
+        n, name = n.named_children
+        if name.type != "identifier":
+            return ""
+        parts.append(text(name) + called)
+    return ""
+
+
+def constructed(n):
+    """The class a property without a declared type is created from."""
+    val = n.named_children[-1]
+    if val.type != "call_expression":
+        return ""
+    name = text(val.named_children[0])
+    return name if re.fullmatch(r"[A-Z]\w*", name) else ""
+
+
+def bound_names(n):
+    if n.type == "variable_declaration":
+        return [n]
+    if n.type in (
+        "property_declaration",
+        "multi_variable_declaration",
+        "lambda_parameters",
+        "when_subject",
+    ):
+        return [name for c in n.named_children for name in bound_names(c)]
+    return []
+
+
+def untyped_local(n, name):
+    """Whether the closest binding of `name` above this call has no known type."""
+    while n.parent and n.parent.type != "class_body":
+        # `val a = a.b()` and `for (a in a.b())` read the outer `a`.
+        outer = n.parent.type in ("property_declaration", "when_subject") or (
+            n.parent.type == "for_statement" and n.next_named_sibling
+        )
+        prev = None if outer else n.prev_named_sibling
+        while prev:
+            for bound in bound_names(prev):
+                declared, typed, _ = text(bound).partition(":")
+                if declared.strip() == name:
+                    return not typed and not (
+                        prev.type == "property_declaration" and constructed(prev)
+                    )
+            prev = prev.prev_named_sibling
+        n = n.parent
+    return False
+
+
 def kotlin_bindings(unit, caps, classes, functions):
     for kind in ["class_parameter", "parameter", "property_declaration"]:
         for n in caps.get(kind, []):
@@ -444,13 +528,7 @@ def kotlin_bindings(unit, caps, classes, functions):
                     continue
                 decl = text(var)
                 if ":" not in decl:
-                    val = n.named_children[-1]
-                    if val.type != "call_expression":
-                        continue
-                    init = text(val.named_children[0])
-                    if not re.fullmatch(r"[A-Z]\w*", init):
-                        continue
-                    decl += ": " + init
+                    decl += ": " + constructed(n)
             else:
                 decl = text(n)
             m = re.search(r"(\w+)\s*:\s*([\w.]+)", decl)
@@ -621,9 +699,19 @@ def parse_tree(unit, data, queue):
                     if c.type == "parameter"
                 ]
                 sig = "(" + ",".join(types) + ")"
+            named = field(n, "name")
+            typed = [
+                c for c in n.named_children if c.type in ("user_type", "nullable_type")
+            ]
         fn = unit.add(
             owner, name, at(n), n.end_point[0] + 1, mods.encode() + n.text, sig
         )
+        if kt:
+            for c in typed:
+                if c.start_byte < named.start_byte:
+                    fn.receiver = kotlin_type(c)
+                else:
+                    fn.returns = kotlin_type(c)
         ident = field(n, "name")
         if n.type in ("arrow_function", "function_expression"):
             p = n.parent
@@ -665,9 +753,14 @@ def parse_tree(unit, data, queue):
         if not callee or callee.type == "call_expression":
             fn.calls.append(("", at(n)))
             continue
-        target = text(callee).replace("?.", ".").strip()
-        if re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", target):
+        target = kotlin_chain(callee) if kt else text(callee).replace("?.", ".").strip()
+        if kt and scope_call(n, target):
+            target = ""
+        if re.fullmatch(r"[\w$]+(?:\(\))?(?:\.[\w$]+(?:\(\))?)*", target):
             fn.calls.append((target, at(n)))
+            root, chained, _ = target.partition(".")
+            if kt and chained and untyped_local(n, root):
+                fn.untyped.append(f"{at(n)}:{target}")
             row, column = callee.end_point
             fn.call_spans.append((target, at(n), row + 1, column))
             if kt and target.endswith(methods):

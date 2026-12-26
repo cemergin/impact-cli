@@ -12,6 +12,7 @@ impact query brief --budget 1500
 impact query outline --json
 impact query why 'src/orders.py#OrderService.submit'
 impact query why src/orders.py
+impact query logic 'src/orders.ts#OrderService.submit' --budget 6000
 impact query paths 'POST /orders'
 impact query trace handle 'OrderService.submit'
 impact query gaps --side before
@@ -27,11 +28,20 @@ impact query stale RUN_ID
 | Where should I start? | `brief` summarizes the comparison, including risk, entry count, up to five review targets, architecture alerts, co-changes, candidate checks, call changes and gaps as space allows. |
 | What can I ask about? | `outline` gives keys and locations in the saved slice. Use a full key when a short name is ambiguous. |
 | Why does it matter? | `why` shows direct callers and call-site lines, candidate tests, call changes and shortest incoming entry paths. File targets can match multiple symbols. |
+| How did its logic change? | `logic` lists the changed checks, calls, exits and rendered elements of a function, before and after, and the checks in front of each caller's call. It works for Kotlin, TypeScript and JavaScript. **It quotes source.** |
 | How is it reached? | `paths` gives shortest directed paths from one entry to each reachable change. `trace` traces a single pair. Both include equal-length alternatives and handle cycles. |
 | Where is the analysis incomplete? | `gaps` shows ambiguous candidates, unmatched internal or dynamic calls, uncertain targets, parse issues, unmapped files and the depth frontier. Known external calls are omitted. |
 | Which checks could I run? | `tests` reports candidates. `--cmd` returns complete proposed commands only. Inspect them before execution. A suggestion does not attest to a test run. |
 | Is this file often edited? | `history` summarizes the report's Git window, symbol and file churn, and missing co-changes. A null count means no recorded count. Use `impact history` for commit-level detail. |
 | What still needs checking? | `unverified` and `stale RUN_ID` use authenticated local check receipts. Unknown run IDs are errors. |
+
+`logic` reads the `board.html` saved beside `impact.json`, only when both belong
+to the same comparison. It is the only query that returns source text. An agent
+that calls it sends those lines to its model provider. Delete the board or share
+only `impact.json` to turn it off. `not recorded` means the function did not
+change or its language is not supported. `unknown` checks mean the call could
+not be located. See [how logic is read](analysis.md#logic-of-a-changed-function)
+for the limits.
 
 Graph queries use the proposed side by default. Add `--side before` for removed
 code. An empty path result only describes the selected slice and depth.

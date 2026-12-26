@@ -216,6 +216,102 @@ class QueryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown run"):
                 self.cli("stale", "other")
 
+    def save_board(self, logic, data=None):
+        (self.out / "board.html").write_text(
+            '<script id="logicData" type="application/json">'
+            + json.dumps(logic).replace("/", r"\/")
+            + "</script>const [report,svgs,charts,maps,changes]="
+            + json.dumps([data or self.data, {}, {}, {}, {}])
+            + ";"
+        )
+
+    def test_logic_quotes_changed_steps_and_checks_from_the_board(self):
+        def step(text, line, depth=0, kind="call"):
+            return {"kind": kind, "text": text, "line": line, "depth": depth}
+
+        guard = step("if ok", 2, 0, "check")
+        rows = [["same", step(f"log({n})", n), step(f"log({n})", n)] for n in (1, 2)]
+        rows += [
+            ["same", guard, guard],
+            ["edited", step("pay(a)", 3, 1), step("pay(b)", 4, 1)],
+            ["removed", step("a/b()", 5), None],
+            ["added", None, step("done()", 6)],
+        ]
+        hops = {
+            "a": {"end": {"rows": []}},
+            "b": {"end": {"rows": [["added", None, guard]]}},
+            "start": {"end": {"unread": True}, "a": {"rows": []}},
+        }
+        functions = {"end": {"rows": rows, "was": "finish"}}
+        self.save_board({"functions": functions, "hops": hops})
+        self.assertEqual(
+            self.results("logic", "end"),
+            [
+                {
+                    "symbol": "end",
+                    "change": "edited",
+                    "steps": 6,
+                    "changed": 3,
+                    "compared_with": "finish",
+                },
+                {"unchanged_steps": 2},
+                {"step": "same", "kind": "check", "line": 2, "text": "if ok"},
+                {
+                    "step": "edited",
+                    "kind": "call",
+                    "depth": 1,
+                    "line": 4,
+                    "text": "pay(b)",
+                    "was_line": 3,
+                    "was": "pay(a)",
+                },
+                {"step": "removed", "kind": "call", "was_line": 5, "was": "a/b()"},
+                {"step": "added", "kind": "call", "line": 6, "text": "done()"},
+                {
+                    "caller": "b",
+                    "check": "added",
+                    "kind": "check",
+                    "line": 2,
+                    "text": "if ok",
+                },
+                {"caller": "a", "checks": "none found"},
+                {"caller": "start", "checks": "unknown"},
+            ],
+        )
+        self.assertEqual(
+            self.results("logic", "a"),
+            [
+                {"symbol": "a", "change": "context", "logic": "not recorded"},
+                {"caller": "start", "checks": "none found"},
+            ],
+        )
+        self.save_board({"functions": {"end": {"unread": True}}, "hops": {}})
+        self.assertEqual(self.results("logic", "end")[0]["logic"], "unreadable")
+        self.assertNotIn("pay(b)", self.cli("why", "end", "--budget", "5000"))
+
+    def test_logic_keeps_what_a_changed_check_leads_to(self):
+        def step(kind, text, depth):
+            return {"kind": kind, "text": text, "line": 1, "depth": depth}
+
+        leave = step("exit", "return null", 1)
+        call = step("call", "log()", 0)
+        rows = [
+            ["edited", step("check", "if a", 0), step("check", "if b", 0)],
+            ["same", leave, leave],
+            ["same", call, call],
+        ]
+        self.save_board({"functions": {"end": {"rows": rows}}, "hops": {}})
+        found = self.results("logic", "end")
+        self.assertEqual(found[2]["text"], "return null")
+        self.assertEqual(found[3], {"unchanged_steps": 1})
+
+    def test_logic_needs_the_board_of_this_report(self):
+        with self.assertRaisesRegex(ValueError, "board.html"):
+            self.cli("logic", "end")
+        self.save_board({"functions": {}, "hops": {}}, {**self.data, "risk": 1})
+        with self.assertRaisesRegex(ValueError, "board.html"):
+            self.cli("logic", "end")
+
     def test_mcp_parity_when_installed(self):
         from impact_cli.mcp_server import build_server
 

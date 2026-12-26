@@ -200,6 +200,31 @@ assert.ok(labels.some(s=>s.includes('Lower is better')));
             check=True,
         )
 
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to run browser logic")
+    def test_board_prefers_a_certain_path_over_a_shorter_possible_one(self):
+        root = Path(__file__).parents[1] / "src/impact_cli"
+        setup = """
+const assert=require('node:assert/strict'),patches=new Map(),$=()=>({});
+const nodes=Object.fromEntries(['api','one','two','base','first','other'].map(k=>[k,{}]));
+const side={nodes,entries:[{kind:'http',name:'GET /a',path:['api']},{kind:'http',name:'GET /b',path:['other']}],
+  test_callers:{},edges:[['api','base',1,'receiver'],['base','first',2,'possible'],['other','base',3,'receiver'],
+  ['api','one',4,'local'],['one','two',5,'local'],['two','first',6,'receiver']]};
+const report={before:side,after:side,changes:{first:'edited'},reading_order:['first'],changed_files:[]};
+"""
+        harness = """
+const [a,b]=pathsTo(proposed,'first').paths;
+assert.deepEqual(a.steps,['api','one','two','first']);
+assert.equal(a.possible,false);
+assert.deepEqual(b.steps,['other','base','first']);
+assert.equal(b.possible,true);
+"""
+        subprocess.run(
+            ["node", "-"],
+            input=setup + (root / "walkthrough.js").read_text() + harness,
+            text=True,
+            check=True,
+        )
+
     def test_added_removed_and_no_newline(self):
         cases = {
             "new": (b"", b"new"),

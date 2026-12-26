@@ -6,6 +6,7 @@ const classStyles={
   field:{label:'Field',color:'#04766e'},
   dependency:{label:'Uses',color:'#56718b',dash:[5,4]},
   nested:{label:'Nested in',color:'#956323',dash:[2,4]},
+  calls:{label:'Calls',color:'#c02f73'},
 };
 const classGroup=kind=>kind in classStyles?kind:kind.includes('-to-')?'association':kind==='nested in'?'nested':'dependency';
 const classKey=n=>n.path+'#'+n.name;
@@ -25,6 +26,40 @@ function classSnapshot(data,side,changes){
     nodes.get(a).outgoing.push(edge);nodes.get(b).incoming.push(edge);
   }
   return {nodes};
+}
+
+// Functions outside a type get one card per file, so every change has a place.
+function addChangedCode(graph,side,order){
+  const cards=new Map([...graph.nodes.values()].map(n=>[classKey(n),n])),owners=new Map();
+  let id=Math.max(-1,...graph.nodes.keys())+1;
+  for(const key of order){
+    const fn=side.nodes[key];
+    if(!fn)continue;
+    const owner=fn.path+'#'+fn.label.split('.').slice(0,-1).join('.');
+    let card=cards.get(owner)||cards.get(fn.path);
+    if(!card){
+      card={id:id++,path:fn.path,name:fn.path.split('/').at(-1),test:fn.test,kind:'file',line:fn.line,incoming:[],outgoing:[]};
+      cards.set(fn.path,card);graph.nodes.set(card.id,card);
+    }
+    card.methods??=[];card.methods.push(key);owners.set(key,card);
+  }
+  for(const card of new Set(owners.values())){
+    const kinds=new Set(card.methods.map(k=>side.nodes[k].change));
+    card.change??=card.kind==='file'&&kinds.size===1&&!kinds.has('relinked')?[...kinds][0]:'edited';
+  }
+  const calls=new Map();
+  for(const [a,b,line,via] of side.edges){
+    const from=owners.get(a),to=owners.get(b);
+    if(!from||!to||from===to||via==='possible')continue;
+    const key=from.id+'/'+to.id;
+    if(!calls.has(key))calls.set(key,{a:from.id,b:to.id,kind:'calls',field:'',lines:[],group:'calls'});
+    const edge=calls.get(key);
+    if(!edge.lines.includes(line))edge.lines.push(line);
+  }
+  for(const edge of calls.values()){
+    edge.lines.sort((a,b)=>a-b);
+    graph.nodes.get(edge.a).outgoing.push(edge);graph.nodes.get(edge.b).incoming.push(edge);
+  }
 }
 
 function classScope(graph,scope,root,tests,groups){
@@ -48,7 +83,7 @@ function classScope(graph,scope,root,tests,groups){
     }
   }else{
     for(const n of graph.nodes.values()){
-      if(scope==='all'||(scope==='entities'&&n.kind==='entity'))add(n.id);
+      if((scope==='all'&&n.kind!=='file')||(scope==='entities'&&n.kind==='entity'))add(n.id);
       if(scope!=='changes'||!n.change||(!tests&&n.test))continue;
       add(n.id);
       for(const e of n.outgoing){

@@ -43,15 +43,37 @@ For each changed type, each revision keeps up to two incoming and two outgoing s
 
 The caller picker uses each revision's full reverse index, independently of graph depth. After diffs receive priority, the board can include up to five lines per site or declaration from either snapshot, subject to the preview budget. Files over 2 MB and binary content are skipped. Only the HTML embeds this source.
 
-### Class diagram
+### Change map
 
-The HTML includes an additional index of all named declarations recognized by the type adapters. It uses shared node IDs and records line numbers for each revision separately. The browser reads this index when Class map opens. It can increase the board size on large repositories. The full index stays out of the JSON, prompts and PR comment. It does not change call reachability or risk.
+The HTML includes an additional index of all named declarations recognized by the type adapters. It uses shared node IDs and records line numbers for each revision separately. The browser reads this index when Change map opens. It can increase the board size on large repositories. The full index stays out of the JSON, prompts and PR comment. It does not change call reachability or risk.
 
 Arrows run from the declaring type to its target. A dashed hollow triangle means implements, a solid hollow triangle means extends, and a solid green arrow means a typed field. Dashed dependencies include type uses, construction and member access. Dotted edges show nesting. This is a UML-style code view. It cannot infer a database schema from field names.
 
 Entity recognition uses explicit `@Entity` annotations or decorators and Python classes with an explicit `__tablename__` assignment. Kotlin and TypeScript fields annotated with `OneToOne`, `OneToMany`, `ManyToOne` or `ManyToMany` carry the declared cardinality when their target resolves. No database connection or schema introspection is involved. A bare ID, dynamic association or unresolved external model does not establish a relation.
 
+**PR changes** also has a card for each file with changed functions outside a type. Pink arrows show resolved calls between changed code. A type whose method bodies changed counts as modified on this map even if its declaration did not change.
+
 Views above 100 declarations initially group by folder or name range. Group arrows aggregate references across the visible groups. On large expanded canvases, the overview simplifies long links until a card is selected. Search and the details list provide keyboard access. Dragged positions last until the view is rebuilt.
+
+### Logic of a changed function
+
+For each changed production function in Kotlin, TypeScript and JavaScript, the board lists checks, calls, exits, loops and writes to existing variables or properties in source order. Steps inside a branch, loop or lambda are indented. Both versions are read from their own revision, then aligned. A step is `edited` when the same kind of step has similar text, or the same call has other arguments. `moved` means the same text appears at another place in the order. An exit only matches an exit under the same check.
+
+A function that was renamed and edited counts as one removed and one added function. The board still compares the two when they are in the same class and file, end on the same unchanged line, and the first line was rewritten. It names the removed function under the steps.
+
+This describes source text, not behavior. Two checks that mean the same but are written differently show as edited or as removed and added. Renaming a loop variable shows as edited. Collection helpers without arguments and constructors are left out, as are new local values that call nothing, so check the diff for those. Kotlin functions declared inside an object literal appear as `not read`, and a function declared inside another function takes one line. If the parser finds a syntax error in the function, the board says that it could not read it. Python has no Logic view yet.
+
+In TypeScript and JavaScript, `a && b()`, `a || b()`, `a ?? b()` and `a ? b() : c()` read as checks when a side calls or renders something. Rendered JSX elements are steps, nested as in the source, so a condition around an element shows up like one around a call. Callbacks passed to a hook or call are indented under it. A named function inside a component takes one line and has its own entry in the review.
+
+For each call on an entry path, the board also lists what decides whether that call is reached inside its own function: earlier checks that exit, and the branches, loops and lambdas around it. A call inside a condition is listed without the parts of that condition before it. Failed `require` and `check` calls count as exits. This is a reading of one function at a time. It does not combine conditions across functions, and a removed check may still exist elsewhere. When a function calls the same target more than once, only the first call is described. When the call cannot be located, the checks read as unknown. Links from a method to its overrides are not calls and carry no checks.
+
+The steps quote source, so they are saved only in the HTML. They stay out of the JSON, prompts and PR comment, and do not affect risk. [`impact query logic`](queries.md) and the MCP `logic` tool read them from the board on request.
+
+### Possible links
+
+A call to an interface or an overridable method can run any implementation. Impact links the declared method to each production method that overrides it, with the resolution kind `possible`. Reach through such a link reads **may reach** and adds half as much to the risk score. An entry has `possible: true` when every path to a change within the depth limit needs one. Overrides declared in tests are skipped.
+
+For Kotlin, Impact reads declared parameter, property, receiver and return types to follow `a.b().c()` and extension functions. Inferred types, generics and lambda parameters are not followed, and a local without a declared type hides a property with the same name. An extension on an unknown receiver links only when it is imported or in the same file, and never for names common in the standard library, such as `count`.
 
 ### Reading unresolved calls
 
@@ -69,7 +91,7 @@ For Python, the index recognizes the repository root and top-level `src/` and `l
 | --- | --- |
 | Reachable entry bindings and additional modules | 10 per binding up to 40, plus 10 per additional module up to 30 |
 | Contract change | 20 for an edited signature or route, a rename, a removal, or a new entry binding. A new helper alone earns no contract points. |
-| No mapped test caller | 10 |
+| No mapped test caller | 10, or 5 when a test reaches the change only through a `possible` link. `possible_test` is then true. |
 | `fan_in` | 2 per distinct direct production caller up to 10. Excludes self-calls and uses the full index, independent of display depth. |
 | `call_delta_count` | 2 per gained or lost outgoing link for existing symbols, 1 per outgoing link on an added or removed symbol, up to 10. Multiple sites with the same target and resolution kind count once. |
 

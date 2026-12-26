@@ -12,6 +12,7 @@ VERBS = {
     "structure": 0,
     "outline": 0,
     "why": 1,
+    "logic": 1,
     "paths": 1,
     "trace": 2,
     "gaps": 0,
@@ -93,12 +94,13 @@ def read_report(state, path=None):
     return data, path
 
 
-def _patches(path, data):
+def _board(path, data):
+    """Text and payload of the board saved with this report, else ("", None)."""
     # The optional local board contains source. Only parse its JSON payload,
     # and only when it belongs to this report. Never evaluate JavaScript.
     board = path.with_name("board.html")
     if not board.is_file() or board.is_symlink():
-        return {}
+        return "", None
     text = board.read_text(encoding="utf8")
     marker = "const [report,svgs,charts,maps,changes]="
     if marker in text:
@@ -106,11 +108,35 @@ def _patches(path, data):
             payload, _ = json.JSONDecoder().raw_decode(
                 text, text.index(marker) + len(marker)
             )
-            if payload[0] == data and isinstance(payload[4], dict):
-                return payload[4]
+            if payload[0] == data:
+                return text, payload
         except (ValueError, IndexError, TypeError, KeyError):
             pass
+    return "", None
+
+
+def _patches(path, data):
+    _, payload = _board(path, data)
+    if payload and len(payload) > 4 and isinstance(payload[4], dict):
+        return payload[4]
     return {}
+
+
+def _saved_logic(path, data):
+    text, _ = _board(path, data)
+    marker = '<script id="logicData" type="application/json">'
+    if marker in text:
+        try:
+            saved, _ = json.JSONDecoder().raw_decode(
+                text, text.index(marker) + len(marker)
+            )
+            if isinstance(saved, dict) and "functions" in saved:
+                return saved
+        except ValueError:
+            pass
+    raise ValueError(
+        "Logic is read from the board.html saved with this report. Analyze again."
+    )
 
 
 def _match(graph, target, *, many=False):
@@ -284,6 +310,84 @@ def _why(graph, data, target):
                 yield {"via": path, "tests": test_callers[path[0]]}
 
 
+def _step(label, row):
+    state, before, after = row
+    shown = after or before
+    result = {label: state, "kind": shown["kind"]}
+    if shown["depth"]:
+        result["depth"] = shown["depth"]
+    if after:
+        result |= {"line": after["line"], "text": after["text"]}
+    if before and state != "same":
+        result |= {"was_line": before["line"], "was": before["text"]}
+    return result
+
+
+def _changed_steps(rows):
+    """Changed steps, what encloses them and the exit under a changed check."""
+    keep = set()
+    for i, row in enumerate(rows):
+        if row[0] == "same":
+            continue
+        keep.add(i)
+        depth = (row[2] or row[1])["depth"]
+        below = rows[i + 1][2] or rows[i + 1][1] if i + 1 < len(rows) else None
+        if below and below["kind"] == "exit" and below["depth"] > depth:
+            keep.add(i + 1)
+        for j in range(i - 1, -1, -1):
+            above = (rows[j][2] or rows[j][1])["depth"]
+            if above < depth:
+                keep.add(j)
+                depth = above
+    hidden = 0
+    for i, row in enumerate(rows):
+        if i not in keep:
+            hidden += 1
+            continue
+        if hidden:
+            yield {"unchanged_steps": hidden}
+            hidden = 0
+        yield _step("step", row)
+    if hidden:
+        yield {"unchanged_steps": hidden}
+
+
+def _logic(data, saved, target):
+    sides = data["before"], data["after"]
+    nodes = {**sides[0]["nodes"], **sides[1]["nodes"]}
+    entries = [e for side in sides for e in side["entries"]]
+    for key in _match({"nodes": nodes, "entries": entries}, target, many=True):
+        found = saved["functions"].get(key)
+        head = {"symbol": key, "change": data["changes"].get(key, "context")}
+        if not found:
+            yield {**head, "logic": "not recorded"}
+        elif found.get("unread"):
+            yield {**head, "logic": "unreadable"}
+        else:
+            rows = found["rows"]
+            head |= {"steps": len(rows), "changed": sum(r[0] != "same" for r in rows)}
+            if "was" in found:
+                head["compared_with"] = found["was"]
+            yield head
+            yield from _changed_steps(rows)
+        callers = [
+            (all(row[0] == "same" for row in hops[key].get("rows", ())), caller)
+            for caller, hops in saved.get("hops", {}).items()
+            if key in hops
+        ]
+        for _, caller in sorted(callers):
+            hop = saved["hops"][caller][key]
+            about = {"caller": caller}
+            if "only" in hop:
+                about["call"] = "added" if hop["only"] == "after" else "removed"
+            if hop.get("unread"):
+                yield {**about, "checks": "unknown"}
+            elif not hop["rows"]:
+                yield {**about, "checks": "none found"}
+            for row in hop.get("rows", ()):
+                yield {**about, **_step("check", row)}
+
+
 def _history(graph, data, target):
     history = data.get("history", {})
     if not history:
@@ -307,7 +411,7 @@ def _history(graph, data, target):
                 yield {"missing_cochange": row}
 
 
-def rows(data, verb, targets, side="after", cmd=False, patches=None):
+def rows(data, verb, targets, side="after", cmd=False, patches=None, logic=None):
     if verb not in VERBS or len(targets) != VERBS[verb]:
         raise ValueError(
             f"Expected {VERBS.get(verb, 'a valid verb and')} target(s) for {verb}."
@@ -356,6 +460,8 @@ def rows(data, verb, targets, side="after", cmd=False, patches=None):
             }
     elif verb == "why":
         yield from _why(graph, data, targets[0])
+    elif verb == "logic":
+        yield from _logic(data, logic, targets[0])
     elif verb in ("paths", "trace"):
         (start,) = _match(graph, targets[0])
         ends = (
@@ -592,8 +698,9 @@ def execute(
 
         data["provenance"] = build(data)
     patches = _patches(path, data) if verb == "fts" else None
+    logic = _saved_logic(path, data) if verb == "logic" else None
     return format_rows(
-        verb, rows(data, verb, targets, side, cmd, patches), budget, as_json
+        verb, rows(data, verb, targets, side, cmd, patches, logic), budget, as_json
     )
 
 

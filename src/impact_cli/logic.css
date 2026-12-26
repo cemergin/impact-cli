@@ -1,0 +1,32 @@
+.logicView{margin:2px 0 12px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:white}
+.logicView .previewHead{background:#f8f9fc;padding:8px 13px;color:#3f475c;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.logicBody{padding:6px 0}
+.logicRow{display:grid;grid-template-columns:minmax(0,1fr)}
+.logicBody.side .logicRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.logicBody.side .logicRow>:nth-child(2){border-left:1px solid var(--border)}
+.logicTitles span{padding:3px 13px 6px;font-size:12px;font-weight:600;color:#525e74}
+.logicStep{--mark:#8593a8;display:flex;align-items:baseline;gap:9px;padding:4px 13px 4px calc(13px + var(--depth)*20px);font-size:12px;line-height:1.55;min-width:0}
+.logicText{font-family:var(--code);overflow-wrap:anywhere;flex:1;min-width:0;text-decoration:none}
+.logicStep small{flex:none;font-size:11px;color:#5e6a80}
+.logicMark{flex:none;width:8px;height:8px;border:1.5px solid var(--mark);border-radius:50%;background:white}
+.logicStep.check .logicMark{border-radius:1px;transform:rotate(45deg)}
+.logicStep.exit .logicMark{background:var(--mark)}
+.logicStep.loop .logicMark,.logicStep.block .logicMark,.logicStep.unread .logicMark{border-radius:2px}
+.logicStep.set .logicMark{height:0;border-radius:0}
+.logicStep.render .logicMark{width:4px;height:8px;border-width:1.5px 0 1.5px 1.5px;border-radius:0;margin-right:4px}
+.logicStep.function .logicMark{border-radius:2px;border-style:dashed}
+.logicStep.added,.logicStep.edited.after{--mark:#19714f;background:#e5f6ee}
+.logicStep.removed,.logicStep.edited.before{--mark:#b3364a;background:#ffeef0}
+.logicStep.moved{background:#f1edff;--mark:#6945c0}
+.logicStep .logicState{font-weight:600;color:var(--mark)}
+.logicBody.over del.logicText{text-decoration:line-through;text-decoration-color:#b3364a99}
+.logicGap{background:repeating-linear-gradient(135deg,#f3f5f9 0 5px,#fff 5px 10px)}
+.logicNote{margin:0;padding:8px 13px;border-top:1px solid var(--border);font-size:12px;color:#5e6a80}
+#walk .logicView .segment button{font-size:12px;padding:4px 10px}
+.logicText mark{color:inherit;background:#17805926;border-radius:3px;padding:1px 0;font-weight:650}
+.logicStep.before .logicText mark{background:#b3364a24}
+.hopChecks{margin:0 0 4px 17px;padding:2px 0 6px 17px;border-left:2px solid #d5dce6}
+.hopChecks .logicBody{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:white}
+.hopNote{margin:0;padding:4px 0;font-size:12px;color:#5e6a80}
+.hopCount{font-size:12px;font-weight:600;color:#8a4f0c}
+.hopCount:empty{display:none}

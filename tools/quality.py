@@ -38,6 +38,8 @@ def checkout(root, sha):
     archive = git("archive", "--format=tar", sha)
     with tarfile.open(fileobj=BytesIO(archive)) as tar:
         tar.extractall(root, filter="data")
+    # A child process without PYTHONPATH would import the installed package.
+    (root / "impact_cli").symlink_to(Path("src") / "impact_cli")
 
 
 def run(root, args, timeout=180):

@@ -20,6 +20,9 @@ class Symbol:
     call_spans: list = field(default_factory=list)
     uses: list = field(default_factory=list)
     types: dict = field(default_factory=dict)
+    receiver: str = ""
+    returns: str = ""
+    untyped: list = field(default_factory=list)
     routes: list = field(default_factory=list)
     publishes: list = field(default_factory=list)
     listener: str = ""

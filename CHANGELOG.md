@@ -4,8 +4,17 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ## Unreleased
 
+### Added
+
+- Read the logic of a changed Kotlin, TypeScript or JavaScript function in **Review**. Checks, calls, exits and rendered elements appear before and after, side by side or overlaid, with matching steps on one row. A function that was renamed and edited in place is compared with the one it replaced.
+- Ask how a function's logic changed with `impact query logic` or the MCP `logic` tool. It reads the local board and is the only query that returns source text.
+- Show the checks in front of each call on an entry path, before and after. A path opens by itself when one of its checks changed.
+
 ### Changed
 
+- Open the board on **Change map**, formerly Class map. It now has a card for every file with changed functions, draws the calls between changes, and lists where to start reading.
+- Follow Kotlin calls through extension functions, call chains and declared property and return types. Link interface and inherited methods to the methods that override them, marked `possible`. These links change risk scores and can affect `--max-risk`.
+- Press `r` in Review to mark the file reviewed and open the next one. `j` and `k` move between changes. The address bar links to the current change.
 - Say why a change ranks high, such as `contract changed · reaches 2 routes · no test found`, instead of showing `Risk 41/100`. The score still sets the order and drives `--max-risk`.
 
 - Rank review targets by contract changes, reach, distinct callers, and changed calls. Newly added helpers no longer automatically count as contract changes. Existing `--max-risk` gates may see different scores.
@@ -16,6 +25,10 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 - Normalize syntax fingerprints and distinguish body, contract, route, move, rename and resolved-target changes. Unambiguous Kotlin symbols no longer include parameter types in their keys.
 
 ### Fixed
+
+- Link Kotlin calls written after `!` or `-`, such as `!user.isActive()`. They used to be dropped, so their callers were missing.
+
+- Stop linking Kotlin calls on an untyped local, loop variable or lambda parameter to a class property with the same name.
 
 - Read source in folders named `build`, `coverage` or `target`, such as `src/services/coverage/`. Impact used to skip them everywhere. To leave out committed build output, add its folder to `ignore`.
 
@@ -38,7 +51,7 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 - Jump from Review to related maps, modules, code diffs and evidence tabs. Keep the selected class visible in large neighborhoods.
 
-- Explore a draggable Class map with repository-wide search, shared interfaces, field references, annotated database associations and revision filters.
+- Explore a draggable Change map with repository-wide search, shared interfaces, field references, annotated database associations and revision filters.
 
 - Label edits outside methods in Files, such as `Changes MAX_PETS`, `Configuration` or `Comments or formatting only`. Comment-only files no longer count as files to inspect.
 

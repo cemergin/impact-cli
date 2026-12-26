@@ -48,7 +48,9 @@ def overview(side):
                 0,
                 a,
                 e["name"],
-                e["kind"] + " · " + nodes[path[0]]["domain"],
+                e["kind"]
+                + (" · possible · " if e.get("possible") else " · ")
+                + nodes[path[0]]["domain"],
                 "entry",
                 path[0],
             )
@@ -227,7 +229,7 @@ def certificate(data):
     order = data.get("reading_order", [])
     lines = [
         "### Where to start",
-        f"Peak risk {data.get('risk', 0)}/100 · {sum(details[k]['contract_changed'] for k in order)} contract changes · {sum(not details[k]['candidate_test'] for k in order)} without a mapped test caller",
+        f"Peak risk {data.get('risk', 0)}/100 · {sum(details[k]['contract_changed'] for k in order)} contract changes · {sum(not (details[k]['candidate_test'] or details[k].get('possible_test')) for k in order)} without a mapped test caller",
     ]
     if data.get("since"):
         since = data["since"]
@@ -509,7 +511,9 @@ def review_ids(data, trees):
     return result
 
 
-def report_files(data, patches=None, *, trees=None, snippets=None, diagram=None):
+def report_files(
+    data, patches=None, *, trees=None, snippets=None, diagram=None, logic=None
+):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     files = {"impact.json": (raw + "\n").encode("utf8")}
     charts = {}
@@ -525,7 +529,12 @@ def report_files(data, patches=None, *, trees=None, snippets=None, diagram=None)
         "/*walkthrough.css*/",
         "\n".join(
             Path(__file__).with_name(name).read_text(encoding="utf8")
-            for name in ("walkthrough.css", "navigation.css", "class_diagram.css")
+            for name in (
+                "walkthrough.css",
+                "navigation.css",
+                "class_diagram.css",
+                "logic.css",
+            )
         ),
     )
     tpl = tpl.replace("/*REVIEW_IDS*/", json.dumps(review_ids(data, trees)))
@@ -541,6 +550,7 @@ def report_files(data, patches=None, *, trees=None, snippets=None, diagram=None)
         "types",
         "class_layout",
         "class_diagram",
+        "logic",
     ):
         tpl = tpl.replace(
             f"/*{asset}*/",
@@ -563,6 +573,12 @@ def report_files(data, patches=None, *, trees=None, snippets=None, diagram=None)
     tpl = tpl.replace(
         "/*CLASS_DATA*/",
         json.dumps(diagram or {}, separators=(",", ":"))
+        .replace("<", r"\u003c")
+        .replace("/", r"\/"),
+    )
+    tpl = tpl.replace(
+        "/*LOGIC_DATA*/",
+        json.dumps(logic or {}, separators=(",", ":"))
         .replace("<", r"\u003c")
         .replace("/", r"\/"),
     )

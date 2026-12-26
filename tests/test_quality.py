@@ -1,6 +1,8 @@
+import io
 import json
 from pathlib import Path
 import subprocess
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -70,6 +72,28 @@ class Evidence(unittest.TestCase):
             data["after"]["verbosity"] = bad
             with self.assertRaises(ValueError):
                 quality.load(json.dumps(data), "a", "b")
+
+
+@unittest.skipUnless(runner, "Install the quality dependency group")
+class Isolation(unittest.TestCase):
+    def test_child_processes_import_the_revision_under_test(self):
+        # The MCP client starts servers without PYTHONPATH.
+        child = (
+            "import os, subprocess, sys; os.environ.pop('PYTHONPATH');"
+            "subprocess.run([sys.executable, '-m', 'impact_cli.probe'], check=True)"
+        )
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w") as tar:
+            for name, raw in (("__init__", b""), ("probe", b"print('revision')")):
+                info = tarfile.TarInfo(f"src/impact_cli/{name}.py")
+                info.size = len(raw)
+                tar.addfile(info, io.BytesIO(raw))
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with patch.object(runner, "git", return_value=archive.getvalue()):
+                runner.checkout(root, "sha")
+            result = runner.run(root, ["-c", child])
+        self.assertEqual(result.stdout.strip(), "revision")
 
 
 @unittest.skipUnless(runner, "Install the quality dependency group")

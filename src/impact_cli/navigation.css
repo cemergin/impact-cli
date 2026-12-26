@@ -171,3 +171,4 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 @media(max-width:680px){.jumpTabs{margin-left:0}.relatedViews{margin-top:0}#walk .relatedViews :is(button,select){min-height:34px}}
 
 .fileNote{margin-right:8px}
+#walk .reviewNext{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 10px}.reviewNext kbd{font:600 11px var(--code);padding:1px 5px;border:1px solid var(--border);border-radius:4px;color:#58697a}
