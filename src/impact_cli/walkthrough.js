@@ -395,6 +395,7 @@ function renderStory(){
   if(!report.changes[focusKey])put(caption,'span','Context · only connections in this review are shown');
   else if(n.unresolved)put(caption,'button',plural(n.unresolved,'unresolved call')+' ↗','textAction').onclick=()=>openMap(focusKey);
   requestAnimationFrame(drawConnections);
+  logicView($('evidence'),focusKey);
   if(report.changes[focusKey]&&patches.has(n.path))previewDiff($('evidence'),n.path,focusKey);
   evidenceTabs(n,reach);
   reviewLinks(n.path,[focusKey],n);

@@ -14,6 +14,7 @@ from . import cache, check, github, history, pr_writer, prompt, quality, query
 from .source import git, rev, snapshots, working
 from .syntax import parse
 from .graph import compare
+from .logic import changed_sources, logic
 from .render import report_files, summary
 from .references import excerpts
 from .store import Facts
@@ -375,6 +376,7 @@ def analyze(args, repo, state, repeat=False):
             trees=trees,
             snippets=excerpts(repo, trees, local, data, patches),
             diagram=diagram,
+            logic=logic(data, changed_sources(repo, trees, local, data)),
         )
         cache.save(manifest, key, out, files)
     else:

@@ -90,6 +90,8 @@ The map follows up to two levels in each direction from a changed type. Use **+ 
 
 The board opens on **Change map**. Each card is a changed type or a file with changed functions, and arrows show how they connect. **Start here** lists the changes that need the most attention. Select a card to list its changed code, then choose a method to read it in **Review**.
 
+For a changed Kotlin function, **Logic** lists its checks, calls and exits before and after. Matching steps share a row and gaps show what is missing. Switch to **Overlaid** to see both versions in one list.
+
 In **Review**, press `r` to mark the file reviewed and open the next one, or `j` and `k` to move between changes. Copy the address to return to the same change.
 
 ### Which classes implement the same interface?

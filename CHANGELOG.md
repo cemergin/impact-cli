@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ## Unreleased
 
+### Added
+
+- Read the logic of a changed Kotlin function in **Review**. Checks, calls and exits appear before and after, side by side or overlaid, with matching steps on one row.
+
 ### Changed
 
 - Open the board on **Change map**, formerly Class map. It now has a card for every file with changed functions, draws the calls between changes, and lists where to start reading.

@@ -55,6 +55,14 @@ Entity recognition uses explicit `@Entity` annotations or decorators and Python 
 
 Views above 100 declarations initially group by folder or name range. Group arrows aggregate references across the visible groups. On large expanded canvases, the overview simplifies long links until a card is selected. Search and the details list provide keyboard access. Dragged positions last until the view is rebuilt.
 
+### Logic of a changed function
+
+For each changed production function in Kotlin, the board lists checks, calls, exits, loops and writes to existing variables or properties in source order. Steps inside a branch, loop or lambda are indented. Both versions are read from their own revision, then aligned. A step is `edited` when the same kind of step has similar text, or the same call has other arguments. `moved` means the same text appears at another place in the order. An exit only matches an exit under the same check.
+
+This describes source text, not behavior. Two checks that mean the same but are written differently show as edited or as removed and added. Renaming a loop variable shows as edited. Collection helpers without arguments and constructors are left out, as are new local values that call nothing, so check the diff for those. Functions declared inside another function or object appear as `not read`. If the parser finds a syntax error in the function, the board says that it could not read it. Other languages have no Logic view yet.
+
+The steps quote source, so they exist only in the HTML. They stay out of the JSON, prompts and PR comment, and do not affect risk.
+
 ### Possible links
 
 A call to an interface or an overridable method can run any implementation. Impact links the declared method to each production method that overrides it, with the resolution kind `possible`. Reach through such a link reads **may reach** and adds half as much to the risk score. An entry has `possible: true` when every path to a change within the depth limit needs one. Overrides declared in tests are skipped.
