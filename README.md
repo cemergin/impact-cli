@@ -152,7 +152,7 @@ impact prompt 'edge:impact_cli->impact_cli/provenance'
 
 The JSON includes revision IDs, callers, changed calls, entry paths, and candidate tests without source snippets. Check `base`, `head`, `omitted`, and `limits` before relying on a missing connection. Use `--report /path/to/impact.json` to select a saved comparison.
 
-Markdown prompts for files and methods can include source. Inspect them before sharing. Impact prepares them locally. See [saved report queries](docs/queries.md) and [verification](docs/verification.md) for more ways to inspect the evidence.
+Markdown prompts for files and methods can include source, and so does `impact query logic`, which gives an agent the changed checks, calls and exits of a function. Inspect them before sharing. Impact prepares them locally. See [saved report queries](docs/queries.md) and [verification](docs/verification.md) for more ways to inspect the evidence.
 
 ## Publish a GitHub report
 

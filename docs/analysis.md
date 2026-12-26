@@ -67,7 +67,7 @@ In TypeScript and JavaScript, `a && b()`, `a || b()`, `a ?? b()` and `a ? b() : 
 
 For each call on an entry path, the board also lists what decides whether that call is reached inside its own function: earlier checks that exit, and the branches, loops and lambdas around it. A call inside a condition is listed without the parts of that condition before it. Failed `require` and `check` calls count as exits. This is a reading of one function at a time. It does not combine conditions across functions, and a removed check may still exist elsewhere. When a function calls the same target more than once, only the first call is described. When the call cannot be located, the checks read as unknown. Links from a method to its overrides are not calls and carry no checks.
 
-The steps quote source, so they exist only in the HTML. They stay out of the JSON, prompts and PR comment, and do not affect risk.
+The steps quote source, so they are saved only in the HTML. They stay out of the JSON, prompts and PR comment, and do not affect risk. [`impact query logic`](queries.md) and the MCP `logic` tool read them from the board on request.
 
 ### Possible links
 

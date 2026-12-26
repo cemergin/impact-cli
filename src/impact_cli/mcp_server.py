@@ -37,6 +37,9 @@ def build_server(state, report=None, repo=None):
         "structure": "Inspect changed folders, module ownership and dependencies.",
         "outline": "List keys in the saved impact slice.",
         "why": "Explain callers and candidate tests. Supply a symbol or file.",
+        "logic": "Quote the source of changed checks, calls and exits, before and "
+        "after, and the checks in front of each caller's call. Supply a symbol or "
+        "file, and a budget near 6000.",
         "paths": "List shortest paths from an entry to changed symbols. Supply an entry.",
         "trace": "Trace directed calls. Supply a source and destination.",
         "gaps": "List unresolved calls, unmapped files and parse issues.",

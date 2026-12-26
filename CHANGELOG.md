@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 ### Added
 
 - Read the logic of a changed Kotlin, TypeScript or JavaScript function in **Review**. Checks, calls, exits and rendered elements appear before and after, side by side or overlaid, with matching steps on one row. A function that was renamed and edited in place is compared with the one it replaced.
+- Ask how a function's logic changed with `impact query logic` or the MCP `logic` tool. It reads the local board and is the only query that returns source text.
 - Show the checks in front of each call on an entry path, before and after. A path opens by itself when one of its checks changed.
 
 ### Changed
