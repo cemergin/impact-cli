@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Added
 
-- Read the logic of a changed Kotlin function in **Review**. Checks, calls and exits appear before and after, side by side or overlaid, with matching steps on one row.
+- Read the logic of a changed Kotlin function in **Review**. Checks, calls and exits appear before and after, side by side or overlaid, with matching steps on one row. A function that was renamed and edited in place is compared with the one it replaced.
 - Show the checks in front of each Kotlin call on an entry path, before and after. A path opens by itself when one of its checks changed.
 
 ### Changed

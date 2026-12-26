@@ -450,6 +450,36 @@ def short(step):
     return {"kind": step.kind, "text": line, "line": step.line, "depth": step.depth}
 
 
+def replacements(data, sources):
+    """Added functions that took the place of a removed one, by symbol key.
+
+    Same file, class and closing line, with a rewritten first line.
+    """
+    spots = defaultdict(lambda: ([], []))
+    for key, kind in data["changes"].items():
+        i = {"removed": 0, "added": 1}.get(kind)
+        if i is None or "moved_from" in data["change_details"][key]:
+            continue
+        node = data[("before", "after")[i]]["nodes"].get(key)
+        if node and not node["test"] and node["path"] in sources:
+            owner = node["label"].rpartition(".")[0]
+            spots[node["path"], owner][i].append((key, node))
+    result = {}
+    for (path, _), (gone, come) in spots.items():
+        if not gone or not come:
+            continue
+        lines = [raw.split(b"\n") for raw in sources[path]]
+        kept = {}
+        for a, b, size in SequenceMatcher(None, *lines).get_matching_blocks():
+            kept.update((a + n + 1, b + n + 1) for n in range(size))
+        ends = {node["last"]: key for key, node in come}
+        for key, node in gone:
+            match = ends.get(kept.get(node["last"]))
+            if match and node["line"] not in kept:
+                result[match] = key
+    return result
+
+
 def logic(data, sources):
     """Rows for every changed production function in `sources`, by symbol key."""
     parsed = {
@@ -457,11 +487,12 @@ def logic(data, sources):
         for path, pair in sources.items()
         if path.endswith((".kt", ".kts"))
     }
+    replaced = replacements(data, sources)
     result = {}
     for key, kind in data["changes"].items():
         if kind == "relinked":
             continue
-        origin = data["change_details"][key].get("moved_from", key)
+        origin = data["change_details"][key].get("moved_from", replaced.get(key, key))
         nodes = data["before"]["nodes"].get(origin), data["after"]["nodes"].get(key)
         known = [n for n in nodes if n]
         if any(n["test"] or n["path"] not in parsed for n in known):
@@ -476,6 +507,8 @@ def logic(data, sources):
         result[key] = {
             "rows": [[s, short(a), short(b)] for s, a, b in compare_steps(*sides)]
         }
+        if key in replaced:
+            result[key]["was"] = nodes[0]["label"].rsplit(".", 1)[-1]
     return result
 
 

@@ -389,6 +389,31 @@ class Use(val port: Port) {
         _, found = self.report(b"def a(): x()\n", b"def a(): y()\n", "a.py")
         self.assertEqual(found, {})
 
+    def test_a_function_renamed_and_edited_in_place_is_compared(self):
+        body = """fun first() { x.go() }
+    fun %s(%s) {
+        if (%s) return
+        x.stop()
+    }
+    fun last() { x.go() }"""
+        old, new = (
+            (CLASS % (body % c)).encode()
+            for c in (
+                ("canPay", "", "order.paid"),
+                ("canPayNow", "b: Int", "order.paid || b > 1"),
+            )
+        )
+        _, found = self.report(old, new)
+        both = found[PATH + "#Refunds.canPayNow"]
+        self.assertEqual(both["was"], "canPay")
+        self.assertEqual([r[0] for r in both["rows"]], ["edited", "same", "same"])
+
+    def test_a_new_function_elsewhere_is_not_a_rename(self):
+        old = (CLASS % "fun a() {\n x.go()\n }\n fun mid() {\n y()\n }").encode()
+        new = (CLASS % "fun mid() {\n y()\n }\n fun b() {\n x.go()\n z()\n }").encode()
+        _, found = self.report(old, new)
+        self.assertNotIn("was", found[PATH + "#Refunds.b"])
+
     def test_added_and_removed_functions_have_one_side(self):
         source = (CLASS % "fun a() { x.go() }").encode()
         for old, new, state in ((b"", source, "added"), (source, b"", "removed")):

@@ -141,5 +141,6 @@ function logicView(parent,key){
     }
   }
   draw();
+  if(found.was)put(section,'p','Compared with '+found.was+', which was removed from the same place in the file.','logicNote');
   put(section,'p','Read from the source, in order. Collection helpers and constructors are left out.','logicNote');
 }
