@@ -209,7 +209,22 @@ class Index:
             field_type = u.types.get((f.owner, ref)) if u.lang == "kotlin" else None
             cls = field_type or u.types.get(("", ref)) or ref
         if u.lang == "kotlin":
-            qualified = u.imports.get(cls, (u.package + "." + cls, ""))[0]
+            root, dot, nested = cls.partition(".")
+            if (
+                dot
+                and cls == ref
+                and (
+                    root in f.types
+                    or (f.owner, root) in u.types
+                    or ("", root) in u.types
+                )
+            ):
+                # A value shadows a possible imported type. Its fields need
+                # their own resolution before we can choose a method.
+                return [], "receiver"
+            qualified = (
+                u.imports.get(root, (u.package + "." + root, ""))[0] + dot + nested
+            )
             return self.packages.get(qualified + "." + name, []), "receiver"
         if cls in u.imports:
             src, remote = u.imports[cls]
@@ -537,6 +552,7 @@ def compare(
     trees=None,
     *,
     diagram=None,
+    base_scip=None,
 ):
     left, right = Index(old, configs[0]), Index(new, configs[1])
     left.link()
@@ -544,6 +560,8 @@ def compare(
     if scip is not None:
         from .scip_backend import enrich
 
+        if base_scip is not None:
+            enrich(left, base_scip)
         enrich(right, scip)
     a, b = left.symbols, right.symbols
     changes = {}
@@ -591,6 +609,11 @@ def compare(
     from .type_graph import compare_types
 
     result["type_graph"] = compare_types(left, right, diagram)
+    if scip is not None:
+        result["scip_calls"] = {
+            "before": len(left.compiler_calls) if base_scip is not None else None,
+            "after": len(right.compiler_calls),
+        }
 
     from .structure import summarize
 

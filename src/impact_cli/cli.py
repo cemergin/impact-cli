@@ -11,7 +11,7 @@ import sys
 import time
 import math
 from . import cache, check, github, history, pr_writer, prompt, quality, query
-from .source import git, rev, snapshots, working
+from .source import git, rev, snapshots, supported, working
 from .syntax import parse
 from .graph import compare
 from .logic import hop_checks, readable_sources, logic
@@ -46,6 +46,7 @@ def arguments(argv):
         ("ui", "Open a saved board"),
         ("certify", "Print the review certificate"),
         ("wiki", "Export an impact map as Markdown"),
+        ("matrix", "Export a searchable offline review matrix as HTML"),
     ):
         cmd = commands.add_parser(name, help=desc)
         cmd.add_argument("--repo", type=Path, default=Path.cwd())
@@ -54,7 +55,7 @@ def arguments(argv):
             type=Path,
             help="Report directory or impact.json (default latest)",
         )
-        if name == "wiki":
+        if name in ("wiki", "matrix"):
             cmd.add_argument("--out", type=Path, required=True)
     local = commands.add_parser("analyze", help="Compare a checkout or two revisions")
     for cmd in (pr, local):
@@ -103,6 +104,14 @@ def arguments(argv):
             "--scip", type=Path, help="Compiler index matching the proposed snapshot"
         )
         cmd.add_argument(
+            "--base-scip", type=Path, help="Matching baseline index to pair with --scip"
+        )
+        cmd.add_argument(
+            "--require-method-mapping",
+            action="store_true",
+            help="Return inconclusive for supported source files without a mapped method change",
+        )
+        cmd.add_argument(
             "--since",
             help="Select a local base or mark new PR impact since a revision or last",
         )
@@ -122,6 +131,13 @@ def arguments(argv):
         for gate in ("new-cycle", "boundary-violation"):
             cmd.add_argument("--fail-on-" + gate, action="store_true")
     args = parser.parse_args(argv)
+    if getattr(args, "base_scip", None):
+        if not args.scip:
+            parser.error("--base-scip requires --scip")
+        if args.mode == "pr" and args.since:
+            parser.error(
+                "Paired indexes require a two-revision comparison. Omit --since."
+            )
     for option in (
         "depth",
         "history_commits",
@@ -180,7 +196,21 @@ def gate(args, data):
     if failures:
         print("Policy failed · " + ", ".join(failures), file=sys.stderr)
         return 1
-    if limits or args.fail_on_new_cycle or args.fail_on_boundary_violation:
+    if args.require_method_mapping:
+        missing = [p for p in data["unmapped"] if supported(p)]
+        if missing:
+            print(
+                f"Inconclusive · no mapped method changes in {len(missing)} source file(s) · "
+                + ", ".join(missing[:4]),
+                file=sys.stderr,
+            )
+            return 2
+    if (
+        limits
+        or args.fail_on_new_cycle
+        or args.fail_on_boundary_violation
+        or args.require_method_mapping
+    ):
         for side in (data["before"], data["after"]):
             if side["frontier"] or set(side["parse_issues"]).intersection(
                 data["changed_files"]
@@ -301,6 +331,7 @@ def analyze(args, repo, state, repeat=False):
     manifest = cache.manifest_path(out)
     receipts = state / "receipts.json"
     scip = args.scip.read_bytes() if args.scip else None
+    base_scip = args.base_scip.read_bytes() if args.base_scip else None
     measurements = quality.for_comparison(
         state, base, head, getattr(args, "quality", None)
     )
@@ -313,6 +344,7 @@ def analyze(args, repo, state, repeat=False):
         else None,
         since,
         cache.digest(scip) if scip is not None else None,
+        cache.digest(base_scip) if base_scip is not None else None,
         cache.digest(receipts.read_bytes()) if receipts.is_file() else None,
     ]
     key = cache.fingerprint(repo, base, tip, args.depth, scope, updates)
@@ -338,7 +370,15 @@ def analyze(args, repo, state, repeat=False):
             status(f"Parsed {store.misses} files · reused {store.hits}")
             diagram = {}
             data = compare(
-                old, new, changed, args.depth, configs, scip, trees, diagram=diagram
+                old,
+                new,
+                changed,
+                args.depth,
+                configs,
+                scip,
+                trees,
+                diagram=diagram,
+                base_scip=base_scip,
             )
             if since:
                 previous = {}
@@ -419,7 +459,25 @@ def analyze(args, repo, state, repeat=False):
     return result
 
 
+def export_matrix(args, state):
+    from .matrix import html
+
+    data, path = query.read_report(state, args.report)
+    if (
+        args.out.suffix.lower() != ".html"
+        or args.out.resolve() == path.with_name("board.html").resolve()
+    ):
+        raise ValueError("Choose a separate HTML file for the matrix, e.g. review.html")
+    update(args.out, html(data))
+    print("Matrix:", args.out)
+    return 0
+
+
 def run(args):
+    if args.mode == "query" and args.verb == "matrix" and args.report is not None:
+        return query.run(args, None, None)
+    if args.mode == "matrix" and args.report is not None:
+        return export_matrix(args, None)
     if args.mode == "prompt" and args.report is not None:
         return prompt.run(args, None)
     repo = Path(
@@ -430,6 +488,8 @@ def run(args):
     )
     if args.mode == "prompt":
         return prompt.run(args, state)
+    if args.mode == "matrix":
+        return export_matrix(args, state)
     if args.mode in ("check", "doctor", "history", "blame"):
         return check.run(args, repo, state)
     if args.mode in ("query", "mcp", "install-agent"):

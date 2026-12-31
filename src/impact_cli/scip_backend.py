@@ -86,7 +86,7 @@ def enrich(index, raw):
         elif not roles & (2 | 4 | 64):
             refs[path, line].append(symbol)
     if not definitions:
-        raise ValueError("SCIP has no definitions matching the proposed checkout")
+        raise ValueError("SCIP has no definitions matching this snapshot")
     targets = defaultdict(set)
     for key, fn in index.symbols.items():
         for line in range(fn.line, min(fn.last, fn.line + 18) + 1):

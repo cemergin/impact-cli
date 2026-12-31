@@ -26,6 +26,8 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 
 ### Fixed
 
+- Resolve nested Kotlin receivers through explicit outer-type imports and aliases. Skip known shadowing values.
+
 - Link Kotlin calls written after `!` or `-`, such as `!user.isActive()`. They used to be dropped, so their callers were missing.
 
 - Stop linking Kotlin calls on an untyped local, loop variable or lambda parameter to a class property with the same name.
@@ -48,6 +50,9 @@ Versions follow [Semantic Versioning](https://semver.org/). During 0.x, minor ve
 - Keep direct entry arrows clear of caller cards and make every route on a handler searchable.
 
 ### Added
+
+- Export a searchable offline review matrix with per-method paths, test callers and type-only changes. Query it from the CLI or MCP.
+- Pair a baseline compiler index with `--scip` using `--base-scip`. Opt into inconclusive results for source files without mapped method changes with `--require-method-mapping`.
 
 - Jump from Review to related maps, modules, code diffs and evidence tabs. Keep the selected class visible in large neighborhoods.
 
