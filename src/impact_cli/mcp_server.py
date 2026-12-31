@@ -34,6 +34,7 @@ def build_server(state, report=None, repo=None):
 
     descriptions = {
         "brief": "Review order, risks, entry points and candidate checks.",
+        "matrix": "Map production changes to entry bindings, test counts and type-only files.",
         "structure": "Inspect changed folders, module ownership and dependencies.",
         "outline": "List keys in the saved impact slice.",
         "why": "Explain callers and candidate tests. Supply a symbol or file.",

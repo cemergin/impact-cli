@@ -50,6 +50,19 @@ You can also run `python -m pip install .` in a virtual environment. The [v0.1.0
 
 ## Review a change
 
+### Which changes need closer inspection?
+
+After analysis, run `impact matrix --out review.html` to export a compact offline table.
+Choose a production method to see its routes, jobs, queues, candidate tests and unresolved
+calls. Filter by **No entry path** to investigate missing links or **Type only** to see
+changed declarations in files without mapped method edits. Keep this file private because
+it contains project names, paths and symbols. Save it outside the checkout to keep it out
+of later working-tree reviews.
+
+Use `impact query matrix --json --budget 16000` for the same counts in scripts or
+the read-only `matrix` MCP tool for agents. Both commands accept `--report` on the CLI
+to inspect an existing report without indexing again. See [matrix evidence](docs/queries.md#review-matrix).
+
 ### Did a removed call really disappear?
 
 Try the comparison pictured above. It works in a clean clone without GitHub authentication.

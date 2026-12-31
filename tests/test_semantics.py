@@ -33,6 +33,35 @@ def summary_of(data):
 
 
 class Semantics(TestCase):
+    def test_kotlin_nested_factory_follows_import_alias_unless_shadowed(self):
+        files = {
+            "box.kt": """package domain
+class Box {
+    class Choice {
+        companion object {
+            fun make() = 1
+        }
+    }
+}
+""",
+            "caller.kt": """package app
+import domain.Box as B
+fun direct() = B.Choice.make()
+fun shadow(B: Other) = B.Choice.make()
+fun unrelated() = Missing.Choice.make()
+""",
+        }
+        d = compare(
+            units(files),
+            units({**files, "box.kt": files["box.kt"].replace("= 1", "= 2")}),
+            ["box.kt"],
+            5,
+        )
+        self.assertEqual(
+            d["after"]["edges"],
+            [("caller.kt#direct", "box.kt#Box.Choice.make", 3, "receiver")],
+        )
+
     def test_review_order_uses_production_callers_and_changed_links(self):
         old = """def z_api(): pass
 def wiring(): pass
@@ -919,6 +948,19 @@ class Processor {
         self.assertEqual(d["edge_sources"], ["scip"])
         self.assertEqual(d["nodes"]["app.py#run"]["gaps"], [])
         self.assertEqual(d["unresolved"], 2)
+        raw = index.SerializeToString()
+        one_sided = compare(files, files, [], 5, scip=raw)
+        self.assertEqual(one_sided["changes"], {"app.py#run": "relinked"})
+        paired = compare(files, files, [], 5, scip=raw, base_scip=raw)
+        self.assertEqual(paired["changes"], {})
+        self.assertEqual(paired["scip_calls"], {"before": 1, "after": 1})
+        caller.occurrences[0].single_line_range.line = 1
+        changed = compare(
+            files, files, [], 5, scip=index.SerializeToString(), base_scip=raw
+        )
+        self.assertEqual(
+            changed["call_deltas"]["app.py#run"]["removed"], [("lib.py#charge", "scip")]
+        )
         with self.assertRaises(ValueError):
             compare({}, files, [], 5, scip=b"broken")
 
@@ -995,6 +1037,19 @@ class ReviewCLI(TestCase):
         self.run_cli("analyze", "--depth", "0", "--max-entries", "20", code=2)
         self.src.write_text("def broken(")
         self.run_cli("analyze", "--max-risk", "99", code=2)
+
+    def test_optional_method_mapping_gate_including_cached_results(self):
+        self.src.write_text(self.src.read_text() + "\nRATE = 1\n")
+        self.run_cli("analyze", "--max-risk", "0")
+        self.assertIn(
+            "Cache hit", self.run_cli("analyze", "--require-method-mapping", code=2)
+        )
+        self.src.write_text(self.src.read_text().replace("return 1", "return RATE"))
+        (self.repo / "README.md").write_text("new docs")
+        self.run_cli("analyze", "--require-method-mapping")
+        (self.repo / "model.py").write_text("class Invoice:\n    amount: int\n")
+        self.run_cli("analyze", "--require-method-mapping", code=2)
+        self.run_cli("analyze", "--max-risk", "0", "--require-method-mapping", code=1)
 
     def test_since_last_tracks_pr_heads_and_preserves_full_diff(self):
         self.src.write_text(self.src.read_text().replace("return 1", "return 2"))

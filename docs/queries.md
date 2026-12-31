@@ -48,6 +48,31 @@ code. An empty path result only describes the selected slice and depth.
 The brief and verification evidence describe the comparison as a whole.
 Commands for candidate tests are available on the proposed side.
 
+## Review matrix
+
+Run `impact matrix --report path/to/impact.json --out review.html` from any directory.
+The export uses only the saved JSON and works offline. Use Before and After to compare
+the graph slices. Each row counts resolved entry bindings by kind. A queue can be an
+intermediate stop for a job or route. Adding the columns can double-count the same flow.
+Select a method for one shortest path per binding with source lines, preferring paths
+without possible overrides. A `+?` count shows additional bindings or tests reachable
+only through possible overrides. The search continues
+through other changed methods. The overview in `entries[].path` stops at a nearest change.
+
+For automation use `impact query matrix --report path/to/impact.json --side after --json --budget 16000`.
+Each method lists zero-based binding IDs. The final rows map those IDs to handlers and names
+within that side. `possible_bindings` is the subset of `bindings` that require a possible
+override. `possible_tests` counts additional test callers requiring one. Check `truncated`
+and increase the budget if the binding rows do not fit.
+`tests` counts distinct static test callers along the incoming paths. `gaps` counts unresolved
+calls inside that method, including external calls. A missing incoming link can coexist
+with zero outgoing gaps.
+
+Type-only rows identify declarations in files with no mapped method change, including
+test types when present. References count production type sites in the saved type slice.
+These references do not contribute to reachability. Unmapped files without a changed
+type are listed separately for the whole comparison. Older reports can lack type evidence.
+
 ## Budgets and JSON
 
 Every verb accepts `--budget N` and `--json`. The default is 1,500 and the valid

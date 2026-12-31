@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Impact • Review matrix</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192f39;background:#f4f6f7;font:14px/1.5 system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:32px 4vw}h1,h2,p{margin:0 0 10px;overflow-wrap:anywhere}h1{font-size:clamp(21px,2.4vw,30px);line-height:1.23;letter-spacing:-.035em}h2{font-size:18px}
+header,nav,.tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{justify-content:space-between;margin-bottom:18px}
+small,summary,th{font-weight:650}small{display:block;letter-spacing:.12em;font-size:11px;color:#096d64}
+code,.loc{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;color:#516573}
+button,input,select{background:white;color:inherit;border:1px solid #cdd7dc;border-radius:7px;font:inherit;padding:7px 12px;max-width:100%}
+button,summary,select{cursor:pointer}button:hover{background:#eff6f6}button[aria-pressed=true]{background:#143b45;border-color:#143b45;color:white}
+.tools{margin:22px 0 12px}.tools span{margin-left:auto;color:#516573}
+section,aside{background:white;border:1px solid #dae2e5;border-radius:12px;overflow:hidden}
+.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);gap:16px;align-items:start}
+aside{padding:20px;overflow-wrap:anywhere;max-height:78vh;position:sticky;top:12px;overflow:auto}
+.scroll{overflow:auto;max-height:72vh}table{border-collapse:separate;border-spacing:0;width:100%;text-align:center;font-variant-numeric:tabular-nums}
+th,td{padding:11px 9px;border-bottom:1px solid #e4eaed}th{color:#506370;background:#f7fafb;position:sticky;top:0;font-size:12px}th:first-child,td:first-child{text-align:left;padding-left:16px}
+td:first-child{overflow-wrap:anywhere;min-width:180px}td button{display:block;text-align:left;padding:0;background:none;border:none;font-weight:620;border-radius:2px;overflow-wrap:anywhere}
+tr.active td{background:#e3f5f1}tr.active td:first-child{box-shadow:inset 4px 0 #128172}tbody tr:hover{background:#f3f8f9}
+.hit{font-weight:650;color:#07675c}.miss{color:#8c4c14}.muted{color:#657681;font-size:12px}.foot{padding:14px 16px;margin:0}
+details{border-top:1px solid #dce4e7;padding:12px 0}details:last-child{padding-bottom:0}
+ol,ul{padding-left:22px}li{margin:9px 0}li::marker{color:#198075}summary{overflow-wrap:anywhere}
+#notes{margin-top:16px}#notes details{padding:10px 0}#detail small{margin-bottom:8px}
+@media(max-width:960px){.layout{display:block}aside{margin-top:12px;position:static;max-height:none}.scroll{max-height:48vh}main{padding:16px}.tools span{margin:0}}
+</style>
+<main>
+<header><small>IMPACT　/　REVIEW MATRIX</small><nav aria-label="Revision"><button id="before">Before</button><button id="after">After</button></nav></header>
+<h1 id="title"></h1><code id="rev"></code>
+<div class="tools">
+<input id="find" type="search" aria-label="Search changes" placeholder="Search changes">
+<select id="filter" aria-label="Evidence filter"><option value="all">Methods &amp; types</option><option value="missing">No entry path</option><option value="untested">No linked tests</option><option value="type">Type only</option></select>
+<span id="count" aria-live="polite"></span>
+</div>
+<div class="layout">
+<section><div class="scroll"><table aria-label="Production methods and type-only changes">
+<thead><tr><th>Change</th><th>Routes</th><th>Screens</th><th>Jobs</th><th>Queues</th><th>Tests</th><th>Gaps</th></tr></thead>
+<tbody id="list"></tbody></table></div>
+<p class="muted foot">Counts show static paths to production methods. A +? count adds paths through a possible override. Queues can sit on a route or job path. Tests are candidate callers. Gaps count unresolved calls in the method. A dash means the measure does not apply.</p>
+</section>
+<aside id="detail" aria-live="polite"></aside>
+</div>
+<div id="notes"></div>
+</main>
+<script>
+'use strict';
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+function add(parent,tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null)node.textContent=text;
+  if(cls)node.className=cls;
+  parent.append(node);return node;
+}
+function block(parent,title,open=false){
+  const box=add(parent,'details');add(box,'summary',title);box.open=open;return box;
+}
+function locationLine(parent,path,line){
+  add(parent,'div',path+' · L'+line,'loc');
+}
+function show(row,side){
+  const panel=el('detail');panel.replaceChildren();panel.scrollTop=0;
+  if(!row){add(panel,'p','No matching changes on this side.');return}
+  add(panel,'small',row.type?'TYPE EVIDENCE':'METHOD EVIDENCE');
+  add(panel,'h2',row.label);
+  locationLine(panel,row.path,row.line);
+  const paths=row.paths||[];
+  add(panel,'p',row.type?'This file has a changed type and no mapped method change.':
+    paths.length?'One path per binding, preferring paths without possible overrides. Select a binding to inspect its calls.':
+    'No entry path found in this slice. Check dispatch, configuration and missing calls.',paths.length?'muted':'miss');
+  for(const [i,steps] of paths){
+    const box=block(panel,side.entries[i][1]+(row.possible.includes(i)?' · possible override':''),i===paths[0][0]);
+    const list=add(box,'ol');
+    for(const [name,path,line,via] of steps){
+      const item=add(list,'li',name);add(item,'div',via,'muted');locationLine(item,path,line);
+    }
+    add(list,'li',row.label,'hit');
+  }
+  if(row.refs.length){
+    const owner=row.owner||row.label;
+    const box=block(panel,'References to '+owner+' ('+row.refs.length+')',!paths.length);
+    add(box,'p','Production type references provide context. They do not establish a method call.','muted');
+    const list=add(box,'ul');
+    for(const [name,path,line,kind] of row.refs){
+      locationLine(add(list,'li',name+' · '+kind),path,line);
+    }
+  }
+  for(const [name,items] of [['Candidate tests',row.tests],['Tests via possible overrides',row.possible_tests],['Unresolved calls',row.gaps]]){
+    if(!items?.length)continue;
+    const list=add(block(panel,name+' ('+items.length+')'),'ul');
+    for(const item of items)add(list,'li',Array.isArray(item)?item.join(' · '):String(item),'loc');
+  }
+}
+let revision='after',selected;
+function render(){
+  const side=data[revision],filter=el('filter').value,q=el('find').value.trim().toLowerCase();
+  for(const id of ['before','after'])el(id).setAttribute('aria-pressed',String(id===revision));
+  const rows=side.rows.filter(r=>r.key.toLowerCase().includes(q)&&
+    (filter==='all'||(filter==='type'?r.type:!r.type&&!(filter==='missing'?r.paths:r.tests).length)));
+  const body=el('list');body.replaceChildren();
+  el('count').textContent=rows.length+' of '+side.rows.length+' changes';
+  let current;
+  function select(tr,row){
+    current?.classList.remove('active');current=tr;tr.classList.add('active');selected=row.key;show(row,side);
+  }
+  for(const row of rows){
+    const tr=add(body,'tr'),name=add(tr,'td');
+    const button=add(name,'button',row.label);
+    add(name,'div',row.path.split('/').pop()+' · '+row.change+(row.type?' · type only'+(row.test?' · test':''):''),'muted');
+    tr.onclick=()=>{select(tr,row);if(matchMedia('(max-width:960px)').matches)el('detail').scrollIntoView({block:'nearest'})};
+    if(row.type){for(let i=0;i<6;i++)add(tr,'td','—','muted')}
+    else{
+      const count=(n,possible)=>n+(possible?' +?'+possible:'');
+      const possible=new Set(row.possible);
+      for(const kind of ['http','screen','job','worker']){
+        const paths=row.paths.filter(([i])=>side.entries[i][0]===kind);
+        const extra=paths.filter(([i])=>possible.has(i)).length;
+        add(tr,'td',count(paths.length-extra,extra),paths.length>extra?'hit':'muted');
+      }
+      add(tr,'td',count(row.tests.length,row.possible_tests.length),row.tests.length?'':'miss');
+      add(tr,'td',row.gaps.length,row.gaps.length?'miss':'muted');
+    }
+    if(selected===row.key)select(tr,row);
+  }
+  if(!current&&rows.length)select(body.firstChild,rows[0]);
+  if(!rows)show(null,side);
+  const notes=el('notes');notes.replaceChildren();
+  if(side.frontier)add(notes,'p',side.frontier+' callers beyond the search depth.','miss');
+  for(const [title,files] of [['Changed files with parse issues',side.issues],['Files with no mapped method or type change across the comparison',data.files]]){
+    if(!files.length)continue;
+    const list=add(block(notes,title+' ('+files.length+')',true),'ul');
+    for(const path of files)add(list,'li',path,'loc');
+  }
+}
+el('title').textContent=data.title;el('rev').textContent=data.base.slice(0,12)+' → '+data.head.slice(0,12);
+for(const id of ['before','after'])el(id).onclick=()=>{revision=id;render()};
+el('find').oninput=el('filter').onchange=render;
+render();
+</script>
+</html>

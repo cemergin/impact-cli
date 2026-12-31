@@ -9,6 +9,7 @@ import sqlite3
 
 VERBS = {
     "brief": 0,
+    "matrix": 0,
     "structure": 0,
     "outline": 0,
     "why": 1,
@@ -212,12 +213,16 @@ def _gaps(graph):
 
 def _brief_rows(data):
     after = data["after"]
+    from .matrix import unmapped_files
+
+    missing = len(data.get("unmapped", []))
     details = data.get("change_details", {})
     yield {
         "changes": len(data["changes"]),
         "entries": len(after["entries"]),
         "risk": data.get("risk", 0),
-        "unmapped": len(data.get("unmapped", [])),
+        "unmapped": missing,
+        "type_only_files": missing - len(unmapped_files(data)),
         "frontier": after.get("frontier", 0),
         "parse_issues": len(after.get("parse_issues", [])),
     }
@@ -423,6 +428,10 @@ def rows(data, verb, targets, side="after", cmd=False, patches=None, logic=None)
     graph = data[side]
     if verb == "brief":
         yield from _brief_rows(data)
+    elif verb == "matrix":
+        from .matrix import rows as matrix_rows
+
+        yield from matrix_rows(data, side)
     elif verb == "structure":
         from .structure import tree_lines
 
